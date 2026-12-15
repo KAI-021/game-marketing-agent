@@ -379,10 +379,13 @@ def analyze(posts):
         'about the same character or feature. '
         'Frame individual complaints, speculation, jokes, and stream titles as such. Posts alone cannot establish '
         'independent speakers, prevalence, engagement, urgency, or audience-wide agreement. '
-        'For player demand, classify request_type as explicit only for a direct request; use inferred when a post or '
-        'a related topic cluster supports a plausible player preference, and state it as a possibility rather than fact. '
-        'Use none only when no supported preference is visible. Describe emotion only for the speakers whose words express it. Use "No explicit request identified in '
-        'this sample." when request_type is none. Also return natural Simplified Chinese versions of title, demand, '
+        'For player demand, always summarize the observable player concern or discussion focus when possible, even if '
+        'nobody phrases it as a direct request. Classify request_type as explicit only for a direct request; use inferred '
+        'when a post or related topic cluster supports a plausible player preference, and frame it as a possibility. Use '
+        'none only when no preference can be inferred. For none, do not make demand a generic no-request or Unverified '
+        'label: describe the concrete discussion focus supported by the posts. This field is a sample observation, not '
+        'a claim of audience-wide consensus. Describe emotion only for the speakers whose words express it. Also return '
+        'natural Simplified Chinese versions of title, demand, '
         'sentiment, and angle. Write idiomatic Chinese for mainland game communities, not word-for-word translation. '
         'Use established game terms (第五人格, 求生者, 监管者, 排位); preserve creator handles and names as written. '
         'Keep titles concise and neutral, and avoid claiming a broad trend from a small sample. Cover every factual detail '
@@ -395,8 +398,13 @@ def analyze(posts):
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
         'A single is an individual signal. Skip promotional announcements and avoid forced grouping.'
         'Prefer evidence from multiple sources, but do not discard a useful single-platform topic. Return the strongest '
-        'candidate first, considering topic coherence, post count, recency, cross-platform support, and creative angle. '
-        'This order is editorial prioritization, not a statistical ranking. Mark unsupported fields Unverified.', data)
+        'Rank candidates using this explicit priority: (1) coherent multi-post theme and related-post volume, '
+        '(2) current activity or a rising sample signal, (3) clarity of an explicit or plausible player concern, '
+        '(4) a creative and actionable content angle. Cross-platform support is a bonus and tie-breaker, never a '
+        'requirement; do not demote a useful single-platform topic for that reason. Put single-post leads after '
+        'multi-post themes when otherwise comparable. A recent-only sample means the topic is currently active; '
+        'do not call it a rise or decline unless both windows have collection coverage. Mark only truly unsupported '
+        'facts Unverified.', data)
     indexed = {p["id"]: p for p in posts}
     events = []
     for event in answer["events"][:6]:
@@ -454,20 +462,20 @@ def trend_windows(event, history, at=None):
                          "Counts compare posts about one occurrence; collection is on demand, so read the lifecycle "
                          "label as a sample-based signal.")
     if prior == 0 and recent > 0 and not previous_covered:
-        return {**result, "status": "Recent-only signal",
-                "reason": ("Recent related-topic posts were captured, but earlier collection coverage is missing; a "
-                           "rise is not confirmed." if kind == "topic" else
-                           "Recent posts about the event were captured, but earlier collection coverage is missing; "
-                           "a rise is not confirmed.")}
+        return {**result, "status": "Recent discussion active",
+                "reason": ("Recent related-topic discussion is active in the captured sample; earlier collection "
+                           "coverage is missing, so the trend direction is still being observed." if kind == "topic" else
+                           "Recent discussion about this event is active in the captured sample; earlier collection "
+                           "coverage is missing, so the trend direction is still being observed.")}
     if recent == 0 and prior > 0 and not latest_covered:
-        return {**result, "status": "Earlier-only signal",
-                "reason": ("Earlier related-topic posts were captured, but recent collection coverage is missing; a "
-                           "decline is not confirmed." if kind == "topic" else
-                           "Earlier posts about the event were captured, but recent collection coverage is missing; "
-                           "a decline is not confirmed.")}
+        return {**result, "status": "Earlier discussion observed",
+                "reason": ("Related-topic discussion was observed in the earlier sample; recent collection coverage "
+                           "is missing, so current activity is still being observed." if kind == "topic" else
+                           "Discussion about this event was observed in the earlier sample; recent collection coverage "
+                           "is missing, so current activity is still being observed.")}
     if prior + recent < 2:
-        return {**result, "status": "Low-volume signal",
-                "reason": "Fewer than two distinct posts were captured in the two comparison windows."}
+        return {**result, "status": "Discussion observed · small sample",
+                "reason": "A related post was captured; treat this as an early signal until more discussion is collected."}
     if prior == 0 and recent > 0:
         return {**result, "status": "Rising signal in this sample",
                 "reason": ("No related-topic posts were captured in the earlier window; recent posts show a rising "
