@@ -388,12 +388,18 @@ def chat(instructions, data, *, image_blocks=None):
 
 def analyze(posts):
     data = [{key: p[key] for key in ("id", "lang", "text", "published", "source")} for p in posts]
+    game_names = sorted({GAMES[post["game"]]["name"] for post in posts if post.get("game") in GAMES})
+    scope = f"Target game: {', '.join(game_names)}. " if game_names else ""
     answer = chat(
-        'Group multilingual player posts in English. An event must be the same specific update, controversy, character change, or activity.'
-        'Do not merge different versions, characters, or issues merely because they share a game or terminology.'
-        'A stream title does not establish an audience opinion. Label isolated findings Single-post lead and avoid group claims.'
-        'Distinguish opinions, leaks, and official facts. Keep feedback about different characters separate. '
-        'A theme may compare preferences on one issue if disagreements are explicit.'
+        scope + 'Group multilingual player posts in English. Include a post only when it explicitly mentions the target '
+        'game or a distinctive named element of it. Collection queries are not evidence that a post is about the game. '
+        'Use event only when multiple posts clearly describe the same concrete occurrence. Related takes without a '
+        'shared occurrence are a topic. Keep different versions, characters, and issues separate. '
+        'Frame individual complaints, speculation, jokes, and stream titles as such. Posts alone cannot establish '
+        'independent speakers, prevalence, engagement, urgency, or audience-wide agreement. '
+        'State a demand only for an explicit request or desired change. Describe emotion only for the speakers '
+        'whose words express it. Use Unverified for missing support. Cover every factual detail in the title, '
+        'demand, sentiment, and angle with the provided quotes. Do not infer version numbers or gameplay rules. '
         'Return a JSON object {"events":[{"kind":"event|topic|single","title":"", "demand":"", '
         '"sentiment":"", "angle":"", "evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return at most six groups.'
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
