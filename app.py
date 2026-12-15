@@ -104,43 +104,6 @@ if node == "trends":
                      first=first, last=last, shown=len(posts), total=coverage["total"]))
     else:
         st.caption(t("No captured posts fall within this window."))
-    snapshot_imported = state.pop("snapshot_imported", False)
-    with st.expander(t("Import existing posts (optional)"), expanded=snapshot_imported):
-        st.write(t("Use this when you already have real posts saved elsewhere and want to add them to the selected game. "
-                   "For example, include manually reviewed posts from a source that automatic collection does not cover."))
-        st.info(t("Bilibili currently uses this manual import path. Copy only public comments you have reviewed, and keep each original comment URL."))
-        st.caption(t("For normal use, choose Collect public discussion. Imported posts are labeled as manual evidence "
-                     "and are excluded from automatic lifecycle counts."))
-        st.caption(t("Accepted format: JSON array with platform, url, text, lang, and published including a time zone."))
-        with st.container(key="snapshot-uploader"):
-            if st.session_state["interface-language"] == "zh":
-                upload_label = json.dumps(t("Choose file"), ensure_ascii=False)
-                upload_hint = json.dumps(t("200 MB per file · JSON only"), ensure_ascii=False)
-                st.html(f"""<style>
-                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"] {{
-                    font-size: 0;
-                }}
-                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"] > *,
-                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzoneInstructions"] > * {{
-                    display: none;
-                }}
-                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"]::after {{
-                    content: {upload_label}; font-size: .95rem;
-                }}
-                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzoneInstructions"]::after {{
-                    content: {upload_hint}; font-size: .875rem; color: #617187;
-                }}
-                </style>""")
-            file = st.file_uploader(t("Evidence JSON"), type=["json"], key=f"evidence-{game}")
-        if file and st.button(t("Import posts"), key=f"import-{game}"):
-            try:
-                p.import_evidence(game, file.getvalue().decode("utf-8-sig"))
-                state["snapshot_imported"] = True
-                st.rerun()
-            except (ValueError, KeyError, TypeError) as exc:
-                report_error(exc)
-        if snapshot_imported:
-            st.success(t("Posts imported"))
     with st.expander(t("Collection status and timestamps"), expanded=bool(result or state.get("youtube_probe"))):
         if st.button(t("Test YouTube connection"), key=f"youtube-probe-{game}"):
             with st.spinner(t("Testing access to public YouTube comments")):
@@ -163,9 +126,7 @@ if node == "trends":
                    "The primary platform language tag is used. Promotional flags are heuristic. Bot labels are unavailable."))
         st.dataframe([{
             "Source": row["platform"],
-            "Priority": (t("Manual import only") if row["platform"] in p.SOURCES["manual_only"] else
-                         t("Primary candidate") if row["platform"] in p.SOURCES["primary_candidates"] else
-                         t("Supplemental")),
+            "Priority": t("Primary candidate") if row["platform"] in p.SOURCES["primary_candidates"] else t("Supplemental"),
             "Status": t(row["status"]), "Total samples": row["total"],
             "Languages": str(row["language_labels"]), "Suspected promotion / total": (
                 f"{row['suspected_promotion']}/{row['total']}" if row["total"] else "—"),

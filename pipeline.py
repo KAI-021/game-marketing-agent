@@ -75,10 +75,6 @@ class APIError(ValueError):
         super().__init__(f"API HTTP {status}{suffix}")
 
 
-class ManualOnlySourceError(ValueError):
-    pass
-
-
 def http(url, *, params=None, payload=None, files=None, key=None, timeout=18, binary=False, user_agent=None,
          google_api_key=None):
     headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -200,12 +196,7 @@ def probe_youtube(game):
                 "detail": str(exc) if isinstance(exc, ValueError) else "Unexpected API response"}
 
 
-def bilibili(config):
-    raise ManualOnlySourceError(
-        "Manual import only; no approved public comment-reading API is configured for this project")
-
-
-COLLECTORS = {"YouTube": youtube, "Bilibili": bilibili, "Bluesky": bluesky, "Mastodon": mastodon}
+COLLECTORS = {"YouTube": youtube, "Bluesky": bluesky, "Mastodon": mastodon}
 
 
 def save(conn, game, source, rows, origin):
@@ -239,10 +230,9 @@ def collect(game):
                 if source == "Bluesky":
                     detail += " · authenticated pagination" if os.getenv("BSKY_IDENTIFIER") else " · anonymous single page"
             except (ValueError, KeyError, TypeError) as exc:
-                detail = (str(exc) if isinstance(exc, (APIError, ManualOnlySourceError)) or
+                detail = (str(exc) if isinstance(exc, APIError) or
                           isinstance(exc, ValueError) and str(exc).startswith("API") else type(exc).__name__)
-                status = ("manual_only" if isinstance(exc, ManualOnlySourceError) else
-                          "rate_limited" if isinstance(exc, APIError) and exc.status == 429 else "unavailable")
+                status = "rate_limited" if isinstance(exc, APIError) and exc.status == 429 else "unavailable"
                 if rows:
                     count, distinct, inserted = save(conn, game, source, rows, "automatic")
                     detail += f" · partial run, {inserted} new posts"
@@ -251,19 +241,6 @@ def collect(game):
             conn.commit()
             result.append((source, status, count, detail))
     return result
-
-
-def import_evidence(game, content):
-    payload = json.loads(content)
-    if not isinstance(payload, list):
-        raise ValueError("Evidence must be a JSON array")
-    with closing(db()) as conn, conn:
-        for item in payload:
-            accepted, _, _ = save(conn, game, "Manual snapshot · " + item["platform"],
-                 [(item["url"], item["url"], item.get("lang", ""), item["text"], item["published"])],
-                 "manual")
-            if not accepted:
-                raise ValueError("Each snapshot requires a valid HTTPS source URL and nonempty source text")
 
 
 def month_start(*, include_previous=False, at=None):
@@ -425,7 +402,7 @@ def trend_windows(event, history, at=None):
     recent = sum(boundary <= utc(p["published"]) <= at for p in posts)
     prior = sum(cutoff <= utc(p["published"]) < boundary for p in posts)
     result = {"previous_24h": prior, "latest_24h": recent, "status": "Insufficient evidence",
-              "basis": "Distinct captured event posts; manual evidence is excluded."}
+              "basis": "Distinct automatically captured event posts."}
     if event.get("kind") != "event" or not posts:
         return {**result, "reason": "No automatically captured sample for a shared event."}
     for source in {p["source"] for p in posts}:
