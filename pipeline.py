@@ -377,7 +377,8 @@ def analyze(posts):
         'State a demand only for an explicit request or desired change. Describe emotion only for the speakers '
         'whose words express it. Use Unverified for missing support. Cover every factual detail in the title, '
         'demand, sentiment, and angle with the provided quotes. Do not infer version numbers or gameplay rules. '
-        'Return a JSON object {"events":[{"kind":"event|topic|single","title":"", "demand":"", '
+        'Return a JSON object {"events":[{"kind":"event|topic|single","title":"concise English title", '
+        '"title_zh":"concise Simplified Chinese title", "demand":"", '
         '"sentiment":"", "angle":"", "evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return at most six groups.'
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
         'A single is an individual signal. Skip promotional announcements and avoid forced grouping.'
@@ -386,6 +387,7 @@ def analyze(posts):
     events = []
     for event in answer["events"][:6]:
         texts = {k: event[k].strip() for k in ("title", "demand", "sentiment", "angle")}
+        title_zh = str(event.get("title_zh", "")).strip()
         checked = {}
         for ref in event["evidence"]:
             post = indexed.get(ref["id"])
@@ -398,7 +400,8 @@ def analyze(posts):
                 kind = "topic"
             if len(checked) < 2:
                 kind = "single"
-            events.append({**texts, "kind": kind, "evidence": list(checked.values())})
+            events.append({**texts, "title_zh": title_zh or texts["title"],
+                           "kind": kind, "evidence": list(checked.values())})
     if not events:
         raise ValueError("No candidates passed exact-quote validation")
     return events
