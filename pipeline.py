@@ -368,15 +368,20 @@ def analyze(posts):
     game_names = sorted({GAMES[post["game"]]["name"] for post in posts if post.get("game") in GAMES})
     scope = f"Target game: {', '.join(game_names)}. " if game_names else ""
     answer = chat(
-        scope + 'Group multilingual player posts in English. Include a post only when it explicitly mentions the target '
-        'game or a distinctive named element of it. Collection queries are not evidence that a post is about the game. '
-        'Use event only when multiple posts clearly describe the same concrete occurrence. Related takes without a '
-        'shared occurrence are a topic. Keep different versions, characters, and issues separate. '
+        scope + 'Group multilingual player posts by semantic similarity, not identical wording. Include a post when it '
+        'clearly relates to the target game or a distinctive named element of it. Collection queries are not evidence '
+        'that a post is about the game. Treat posts about the same character and a similar wish, complaint, theory, '
+        'creator theme, or gameplay issue as one discussion topic even when they describe different examples or use '
+        'different languages. Do not split a coherent topic just because the posts are not about the same occurrence. '
+        'Use event only when multiple posts describe the same concrete occurrence; use topic for recurring or related '
+        'player discussion; use single only when a post cannot be grouped with another relevant post. '
+        'Keep genuinely different characters, versions, and issues separate, but combine semantically similar wishes '
+        'about the same character or feature. '
         'Frame individual complaints, speculation, jokes, and stream titles as such. Posts alone cannot establish '
         'independent speakers, prevalence, engagement, urgency, or audience-wide agreement. '
-        'For player demand, classify request_type as explicit only for a direct request; use inferred only when at least '
-        'two distinct posts support the same clear preference; otherwise use none. Never invent a need from a single '
-        'post. Describe emotion only for the speakers whose words express it. Use "No explicit request identified in '
+        'For player demand, classify request_type as explicit only for a direct request; use inferred when a post or '
+        'a related topic cluster supports a plausible player preference, and state it as a possibility rather than fact. '
+        'Use none only when no supported preference is visible. Describe emotion only for the speakers whose words express it. Use "No explicit request identified in '
         'this sample." when request_type is none. Also return natural Simplified Chinese versions of title, demand, '
         'sentiment, and angle. Write idiomatic Chinese for mainland game communities, not word-for-word translation. '
         'Use established game terms (第五人格, 求生者, 监管者, 排位); preserve creator handles and names as written. '
@@ -385,10 +390,13 @@ def analyze(posts):
         'Return a JSON object {"events":[{"kind":"event|topic|single","title":"concise English title", '
         '"title_zh":"", "request_type":"explicit|inferred|none", "demand":"", "demand_zh":"", '
         '"sentiment":"", "sentiment_zh":"", "angle":"", "angle_zh":"", '
-        '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return at most six groups.'
+        '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return at most six groups. '
+        'Include evidence references for all clearly related posts in each topic, not only one representative example. '
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
         'A single is an individual signal. Skip promotional announcements and avoid forced grouping.'
-        'Prefer evidence from multiple sources. Mark unsupported fields Unverified.', data)
+        'Prefer evidence from multiple sources, but do not discard a useful single-platform topic. Return the strongest '
+        'candidate first, considering topic coherence, post count, recency, cross-platform support, and creative angle. '
+        'This order is editorial prioritization, not a statistical ranking. Mark unsupported fields Unverified.', data)
     indexed = {p["id"]: p for p in posts}
     events = []
     for event in answer["events"][:6]:
@@ -427,28 +435,57 @@ def trend_windows(event, history, at=None):
     posts = list(unique.values())
     recent = sum(boundary <= utc(p["published"]) <= at for p in posts)
     prior = sum(cutoff <= utc(p["published"]) < boundary for p in posts)
+    kind = event.get("kind", "topic")
+    comparison_unit = "semantically grouped topic posts" if kind == "topic" else "posts about one occurrence"
     result = {"previous_24h": prior, "latest_24h": recent, "status": "Insufficient coverage",
-              "basis": "Distinct automatically captured event posts."}
-    if event.get("kind") != "event":
-        return {**result, "status": "Not a shared event",
-                "reason": "Trend comparison applies only to a shared event, not a topic or single-post lead."}
+              "basis": f"Distinct automatically captured {comparison_unit}."}
+    if kind == "single":
+        return {**result, "status": "Single-post signal",
+                "reason": "This post is a candidate signal; related posts can be grouped in a future analysis."}
     if not posts:
-        return {**result, "reason": "No automatically captured sample for this event."}
-    for source in {p["source"] for p in posts}:
-        times = sorted(utc(r["time"]) for r in history if r["status"] == "ok"
-                       and r["source"] == source and cutoff - timedelta(hours=4) <= utc(r["time"]) <= at)
-        if (not times or times[0] > cutoff or at - times[-1] > timedelta(hours=4)
-                or any(b - a > timedelta(hours=4) for a, b in zip(times, times[1:]))):
-            return {**result, "reason": "Continuous collection coverage is missing across the comparison windows."}
-    if prior + recent < 6:
+        return {**result, "reason": "No automatically captured sample is available in the two comparison windows."}
+    sources = {post["source"] for post in posts}
+    sampled = {(row["source"], "previous" if cutoff <= utc(row["time"]) < boundary else "latest")
+               for row in history if row.get("status") == "ok" and cutoff <= utc(row["time"]) <= at}
+    previous_covered = any((source, "previous") in sampled for source in sources)
+    latest_covered = any((source, "latest") in sampled for source in sources)
+    comparison_reason = ("Counts summarize semantically related topic posts; collection is on demand, so read the "
+                         "lifecycle label as a sample-based signal." if kind == "topic" else
+                         "Counts compare posts about one occurrence; collection is on demand, so read the lifecycle "
+                         "label as a sample-based signal.")
+    if prior == 0 and recent > 0 and not previous_covered:
+        return {**result, "status": "Recent-only signal",
+                "reason": ("Recent related-topic posts were captured, but earlier collection coverage is missing; a "
+                           "rise is not confirmed." if kind == "topic" else
+                           "Recent posts about the event were captured, but earlier collection coverage is missing; "
+                           "a rise is not confirmed.")}
+    if recent == 0 and prior > 0 and not latest_covered:
+        return {**result, "status": "Earlier-only signal",
+                "reason": ("Earlier related-topic posts were captured, but recent collection coverage is missing; a "
+                           "decline is not confirmed." if kind == "topic" else
+                           "Earlier posts about the event were captured, but recent collection coverage is missing; "
+                           "a decline is not confirmed.")}
+    if prior + recent < 2:
         return {**result, "status": "Low-volume signal",
-                "reason": "Fewer than six captured posts about this event across both windows."}
+                "reason": "Fewer than two distinct posts were captured in the two comparison windows."}
+    if prior == 0 and recent > 0:
+        return {**result, "status": "Rising signal in this sample",
+                "reason": ("No related-topic posts were captured in the earlier window; recent posts show a rising "
+                           "signal in this sample. " + comparison_reason if kind == "topic" else
+                           "No posts about the event were captured in the earlier window; recent posts show a rising "
+                           "signal in this sample. " + comparison_reason)}
+    if recent == 0 and prior > 0:
+        return {**result, "status": "Declining signal in this sample",
+                "reason": ("Related-topic posts appeared in the earlier window but not the latest; this is a "
+                           "declining signal in the sample. " + comparison_reason if kind == "topic" else
+                           "Posts about the event appeared in the earlier window but not the latest; this is a "
+                           "declining signal in the sample. " + comparison_reason)}
     status = "Stable within this sample"
-    if recent >= 1.5 * prior:
+    if recent >= 1.3 * prior:
         status = "Rising signal in this sample"
-    elif prior >= 1.5 * recent:
+    elif prior >= 1.3 * recent:
         status = "Declining signal in this sample"
-    return {**result, "status": status, "reason": "Comparable collection windows; captured sample only."}
+    return {**result, "status": status, "reason": comparison_reason}
 
 
 def lifecycle(event, history, at=None):
