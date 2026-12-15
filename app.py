@@ -59,6 +59,12 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def localized_event_title(event):
+    if st.session_state.get("interface-language") == "zh":
+        return event.get("title_zh") or t(event["title"])
+    return event["title"]
+
+
 if node == "trends":
     with st.container(key="trend-controls"):
         filter_column, action_column = st.columns([3, 2], vertical_alignment="bottom")
@@ -172,7 +178,10 @@ if node == "trends":
         st.info(t("Collect or import discussion to analyze topics."))
     events = state.get("events", []) if state.get("event_window") == age else []
     if events:
-        options = {f"{i + 1} · {candidate['title']}": i for i, candidate in enumerate(events)}
+        options = {
+            f"{i + 1} · {localized_event_title(candidate)}": i
+            for i, candidate in enumerate(events)
+        }
         label = st.selectbox(t("Topic candidate"), list(options), key=f"candidate-{game}")
         selected = options[label]
         event = events[selected]
@@ -205,7 +214,7 @@ if node == "trends":
             state["events"] = remaining
             st.rerun()
     if state.get("topic"):
-        st.success(t("Approved topic · {title}", title=state["topic"]["title"]))
+        st.success(t("Approved topic · {title}", title=localized_event_title(state["topic"])))
 
 elif node == "hooks":
     if preset := PRESETS.get(game):
