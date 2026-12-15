@@ -60,19 +60,16 @@ def sha(data):
 
 
 def localized_event_field(event, field):
-    if st.session_state.get("interface-language") == "zh":
-        if field == "demand" and (
-            event.get("request_type") == "none"
-            or event.get("demand", "").strip().casefold() in {"unverified", "not verified"}
-        ):
-            return t("No explicit request identified in this sample.")
-        return event.get(f"{field}_zh") or t(event[field])
-    if field == "demand" and (
-        event.get("request_type") == "none"
-        or event.get("demand", "").strip().casefold() in {"unverified", "not verified"}
-    ):
-        return "No explicit request identified in this sample."
-    return event.get(f"{field}_en") or event[field]
+    language = st.session_state.get("interface-language")
+    value = event.get(f"{field}_{language}") or event.get(f"{field}_zh") or event[field]
+    if field == "demand" and str(value).strip().casefold() in {
+        "no explicit request identified in this sample.", "unverified", "not verified",
+        "当前样本中未发现明确诉求。", "样本中未见明确诉求",
+    }:
+        focus = event.get(f"angle_{language}") or event.get("angle_zh") or event.get("angle")
+        if focus and str(focus).strip().casefold() not in {"unverified", "not verified"}:
+            return t("Discussion focus: {focus}", focus=focus.strip())
+    return t(value)
 
 
 def localized_event_title(event):
@@ -192,6 +189,7 @@ if node == "trends":
         st.info(t("Collect or import discussion to analyze topics."))
     events = state.get("events", []) if state.get("event_window") == age else []
     if events:
+        st.caption(t("Candidate ordering rubric"))
         options = {
             f"{i + 1} · {localized_event_title(candidate)}": i
             for i, candidate in enumerate(events)
@@ -207,7 +205,7 @@ if node == "trends":
         if request_type not in {"explicit", "inferred", "none"}:
             request_type = "none" if event["demand"].strip().casefold() in {"unverified", "not verified"} else "explicit"
         request_label = {"explicit": "Player request", "inferred": "Possible player preference",
-                         "none": "No explicit request in sample"}[request_type]
+                         "none": "Discussion focus"}[request_type]
         st.markdown(f"**{t(request_label)}** {localized_event_field(event, 'demand')}  \n"
                     f"**{t('Sentiment')}** {localized_event_field(event, 'sentiment')}  \n"
                     f"**{t('Angle')}** {localized_event_field(event, 'angle')}  \n"
