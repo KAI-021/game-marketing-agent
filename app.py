@@ -1,6 +1,5 @@
 import copy
 import hashlib
-import hmac
 import json
 import os
 from subprocess import TimeoutExpired
@@ -26,10 +25,6 @@ from workflow import shot_brief, step
 st.set_page_config(page_title="Game Marketing Agents", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
 
-review_mode = os.getenv("CAPSTONE_MODE") == "review"
-operator_code = os.getenv("CAPSTONE_OPERATOR_CODE") if review_mode else None
-attempt = st.sidebar.text_input(t("Operator access code"), type="password") if operator_code else ""
-locked = review_mode and not (operator_code and hmac.compare_digest(attempt.encode(), operator_code.encode()))
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}
 with st.container(key="workspace-header"):
@@ -38,18 +33,16 @@ with st.container(key="workspace-header"):
         st.segmented_control("Language", ["zh", "en"], key="interface-language",
                              format_func=language_name, label_visibility="collapsed", on_change=remember_language)
     title.title(t("Game Marketing"), anchor=False)
-    if not locked:
-        with picker, st.container(key="game-picker"):
-            previous = st.session_state.get("current_game", next(iter(game_options)))
-            if not st.session_state.get("game-switch"):
-                st.session_state["game-switch"] = previous
-            selected = st.segmented_control(t("Game"), list(game_options), key="game-switch",
-                                            format_func=game_labels.__getitem__,
-                                            label_visibility="collapsed")
-            st.session_state["current_game"] = selected or previous
-            game = game_options[st.session_state["current_game"]]
-if not locked:
-    state = st.session_state.setdefault(game, {})
+    with picker, st.container(key="game-picker"):
+        previous = st.session_state.get("current_game", next(iter(game_options)))
+        if not st.session_state.get("game-switch"):
+            st.session_state["game-switch"] = previous
+        selected = st.segmented_control(t("Game"), list(game_options), key="game-switch",
+                                        format_func=game_labels.__getitem__,
+                                        label_visibility="collapsed")
+        st.session_state["current_game"] = selected or previous
+        game = game_options[st.session_state["current_game"]]
+state = st.session_state.setdefault(game, {})
 node = workflow_graph()
 if not node:
     st.stop()
@@ -57,11 +50,6 @@ if not node:
 heading = next(name for key, name in AGENTS if key == node)
 with st.container(key="agent-heading"):
     st.header(t(heading), anchor=False)
-if locked:
-    st.info(t("Operator access is required to run this step."))
-    st.stop()
-
-
 def report_error(exc):
     st.error(t(str(exc)) if isinstance(exc, ValueError) else t("Unexpected processing error ({error})",
                                                              error=type(exc).__name__))

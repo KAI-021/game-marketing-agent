@@ -14,7 +14,6 @@ RUN useradd --create-home runner \
 USER runner
 
 ENV CAPSTONE_DATA_DIR=/var/lib/capstone \
-    CAPSTONE_MODE=review \
     PYTHONUNBUFFERED=1
 EXPOSE 8501
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).read()"

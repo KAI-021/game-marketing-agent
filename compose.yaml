@@ -4,8 +4,6 @@ services:
     ports:
       - "8501:8501"
     env_file: .env
-    environment:
-      CAPSTONE_MODE: review
     volumes:
       - app-data:/var/lib/capstone
   collector:
