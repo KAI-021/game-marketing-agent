@@ -108,6 +108,7 @@ if node == "trends":
     with st.expander(t("Import existing posts (optional)"), expanded=snapshot_imported):
         st.write(t("Use this when you already have real posts saved elsewhere and want to add them to the selected game. "
                    "For example, include manually reviewed posts from a source that automatic collection does not cover."))
+        st.info(t("Bilibili currently uses this manual import path. Copy only public comments you have reviewed, and keep each original comment URL."))
         st.caption(t("For normal use, choose Collect public discussion. Imported posts are labeled as manual evidence "
                      "and are excluded from automatic lifecycle counts."))
         st.caption(t("Accepted format: JSON array with platform, url, text, lang, and published including a time zone."))
@@ -162,7 +163,9 @@ if node == "trends":
                    "The primary platform language tag is used. Promotional flags are heuristic. Bot labels are unavailable."))
         st.dataframe([{
             "Source": row["platform"],
-            "Priority": t("Primary candidate") if row["platform"] in p.SOURCES["primary_candidates"] else t("Supplemental"),
+            "Priority": (t("Manual import only") if row["platform"] in p.SOURCES["manual_only"] else
+                         t("Primary candidate") if row["platform"] in p.SOURCES["primary_candidates"] else
+                         t("Supplemental")),
             "Status": t(row["status"]), "Total samples": row["total"],
             "Languages": str(row["language_labels"]), "Suspected promotion / total": (
                 f"{row['suspected_promotion']}/{row['total']}" if row["total"] else "—"),

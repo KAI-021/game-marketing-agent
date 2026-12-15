@@ -75,6 +75,10 @@ class APIError(ValueError):
         super().__init__(f"API HTTP {status}{suffix}")
 
 
+class ManualOnlySourceError(ValueError):
+    pass
+
+
 def http(url, *, params=None, payload=None, files=None, key=None, timeout=18, binary=False, user_agent=None,
          google_api_key=None):
     headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -155,7 +159,7 @@ def youtube(config, probe=False):
     key = os.getenv("YOUTUBE_API_KEY")
     if not key:
         raise ValueError("API missing YOUTUBE_API_KEY")
-    if not probe and os.getenv("YOUTUBE_ANALYTICS_APPROVED", "").lower() != "true":
+    if not probe and os.getenv("YOUTUBE_COMMENTS_APPROVED", "").lower() != "true":
         raise ValueError("API connectivity checks only; production analysis use is pending approval")
     channels = youtube_request("channels", key, part="contentDetails", id=",".join(config["youtube_channels"]))
     if not channels["items"]:
@@ -196,30 +200,12 @@ def probe_youtube(game):
                 "detail": str(exc) if isinstance(exc, ValueError) else "Unexpected API response"}
 
 
-def reddit(config):
-    key = os.getenv("REDDIT_ACCESS_TOKEN")
-    agent = os.getenv("REDDIT_USER_AGENT")
-    if not key or not agent:
-        raise ValueError("API requires Reddit approval, an OAuth access token, and a User-Agent")
-    base = "https://oauth.reddit.com"
-    options = {"key": key, "user_agent": agent}
-    listing = http(f"{base}/r/{config['subreddit']}/new", params={"limit": 5}, **options)
-    for wrapped in listing["data"]["children"]:
-        post = wrapped["data"]
-        if not post.get("num_comments"):
-            continue
-        thread = http(base + post["permalink"], params={"limit": 25, "depth": 1, "sort": "new"}, **options)
-        for entry in thread[1]["data"]["children"]:
-            if entry["kind"] != "t1":
-                continue
-            comment = entry["data"]
-            if comment["body"] in {"[deleted]", "[removed]"}:
-                continue
-            yield (comment["name"], "https://www.reddit.com" + comment["permalink"], "",
-                   comment["body"], datetime.fromtimestamp(comment["created_utc"], timezone.utc).isoformat())
+def bilibili(config):
+    raise ManualOnlySourceError(
+        "Manual import only; no approved public comment-reading API is configured for this project")
 
 
-COLLECTORS = {"YouTube": youtube, "Reddit": reddit, "Bluesky": bluesky, "Mastodon": mastodon}
+COLLECTORS = {"YouTube": youtube, "Bilibili": bilibili, "Bluesky": bluesky, "Mastodon": mastodon}
 
 
 def save(conn, game, source, rows, origin):
@@ -253,8 +239,10 @@ def collect(game):
                 if source == "Bluesky":
                     detail += " · authenticated pagination" if os.getenv("BSKY_IDENTIFIER") else " · anonymous single page"
             except (ValueError, KeyError, TypeError) as exc:
-                detail = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("API") else type(exc).__name__
-                status = "rate_limited" if isinstance(exc, APIError) and exc.status == 429 else "unavailable"
+                detail = (str(exc) if isinstance(exc, (APIError, ManualOnlySourceError)) or
+                          isinstance(exc, ValueError) and str(exc).startswith("API") else type(exc).__name__)
+                status = ("manual_only" if isinstance(exc, ManualOnlySourceError) else
+                          "rate_limited" if isinstance(exc, APIError) and exc.status == 429 else "unavailable")
                 if rows:
                     count, distinct, inserted = save(conn, game, source, rows, "automatic")
                     detail += f" · partial run, {inserted} new posts"

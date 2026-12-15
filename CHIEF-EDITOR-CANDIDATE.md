@@ -2,9 +2,8 @@
 
 **Status** Candidate awaiting topic approval and usable live-game footage.
 
-**Player question** How does Chief Editor change a chase? English-language players asked what his zone does and compared the skill with existing Survivors. The published thread is a discussion lead. It does not establish lifecycle or community-wide sentiment.
+**Player question** How does Chief Editor change a chase? This is a candidate angle from official skill information, not a validated community-wide question. Current automatically collected discussions do not establish lifecycle or community-wide sentiment.
 
-- [English community skill discussion](https://www.reddit.com/r/IdentityV/comments/1y85z7g/chief_editor_roy_kafe_skills_showcase_eng/)
 - [December 10 live-game patch notes](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html)
 - [Official skill showcase from the test period](https://www.bilibili.com/video/BV19G15z8EBY)
 
