@@ -374,12 +374,18 @@ def analyze(posts):
         'shared occurrence are a topic. Keep different versions, characters, and issues separate. '
         'Frame individual complaints, speculation, jokes, and stream titles as such. Posts alone cannot establish '
         'independent speakers, prevalence, engagement, urgency, or audience-wide agreement. '
-        'State a demand only for an explicit request or desired change. Describe emotion only for the speakers '
-        'whose words express it. Use Unverified for missing support. Cover every factual detail in the title, '
-        'demand, sentiment, and angle with the provided quotes. Do not infer version numbers or gameplay rules. '
+        'For player demand, classify request_type as explicit only for a direct request; use inferred only when at least '
+        'two distinct posts support the same clear preference; otherwise use none. Never invent a need from a single '
+        'post. Describe emotion only for the speakers whose words express it. Use "No explicit request identified in '
+        'this sample." when request_type is none. Also return natural Simplified Chinese versions of title, demand, '
+        'sentiment, and angle. Write idiomatic Chinese for mainland game communities, not word-for-word translation. '
+        'Use established game terms (第五人格, 求生者, 监管者, 排位); preserve creator handles and names as written. '
+        'Keep titles concise and neutral, and avoid claiming a broad trend from a small sample. Cover every factual detail '
+        'in all fields with the provided quotes. Do not infer version numbers or gameplay rules. '
         'Return a JSON object {"events":[{"kind":"event|topic|single","title":"concise English title", '
-        '"title_zh":"concise Simplified Chinese title", "demand":"", '
-        '"sentiment":"", "angle":"", "evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return at most six groups.'
+        '"title_zh":"", "request_type":"explicit|inferred|none", "demand":"", "demand_zh":"", '
+        '"sentiment":"", "sentiment_zh":"", "angle":"", "angle_zh":"", '
+        '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return at most six groups.'
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
         'A single is an individual signal. Skip promotional announcements and avoid forced grouping.'
         'Prefer evidence from multiple sources. Mark unsupported fields Unverified.', data)
@@ -387,7 +393,12 @@ def analyze(posts):
     events = []
     for event in answer["events"][:6]:
         texts = {k: event[k].strip() for k in ("title", "demand", "sentiment", "angle")}
-        title_zh = str(event.get("title_zh", "")).strip()
+        localized = {f"{key}_zh": str(event.get(f"{key}_zh") or texts[key]).strip()
+                     for key in ("title", "demand", "sentiment", "angle")}
+        request_type = event.get("request_type", "none" if texts["demand"].casefold() in {
+            "unverified", "not verified"} else "explicit")
+        if request_type not in {"explicit", "inferred", "none"}:
+            request_type = "none"
         checked = {}
         for ref in event["evidence"]:
             post = indexed.get(ref["id"])
@@ -400,7 +411,7 @@ def analyze(posts):
                 kind = "topic"
             if len(checked) < 2:
                 kind = "single"
-            events.append({**texts, "title_zh": title_zh or texts["title"],
+            events.append({**texts, **localized, "request_type": request_type,
                            "kind": kind, "evidence": list(checked.values())})
     if not events:
         raise ValueError("No candidates passed exact-quote validation")
@@ -416,18 +427,22 @@ def trend_windows(event, history, at=None):
     posts = list(unique.values())
     recent = sum(boundary <= utc(p["published"]) <= at for p in posts)
     prior = sum(cutoff <= utc(p["published"]) < boundary for p in posts)
-    result = {"previous_24h": prior, "latest_24h": recent, "status": "Insufficient evidence",
+    result = {"previous_24h": prior, "latest_24h": recent, "status": "Insufficient coverage",
               "basis": "Distinct automatically captured event posts."}
-    if event.get("kind") != "event" or not posts:
-        return {**result, "reason": "No automatically captured sample for a shared event."}
+    if event.get("kind") != "event":
+        return {**result, "status": "Not a shared event",
+                "reason": "Trend comparison applies only to a shared event, not a topic or single-post lead."}
+    if not posts:
+        return {**result, "reason": "No automatically captured sample for this event."}
     for source in {p["source"] for p in posts}:
         times = sorted(utc(r["time"]) for r in history if r["status"] == "ok"
                        and r["source"] == source and cutoff - timedelta(hours=4) <= utc(r["time"]) <= at)
         if (not times or times[0] > cutoff or at - times[-1] > timedelta(hours=4)
                 or any(b - a > timedelta(hours=4) for a, b in zip(times, times[1:]))):
-            return {**result, "reason": "Comparable collection coverage is missing across the two windows."}
+            return {**result, "reason": "Continuous collection coverage is missing across the comparison windows."}
     if prior + recent < 6:
-        return {**result, "reason": "Fewer than six captured event posts in both windows combined."}
+        return {**result, "status": "Low-volume signal",
+                "reason": "Fewer than six captured posts about this event across both windows."}
     status = "Stable within this sample"
     if recent >= 1.5 * prior:
         status = "Rising signal in this sample"
