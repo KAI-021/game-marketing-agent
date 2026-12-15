@@ -1,0 +1,19 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8501:8501"
+    env_file: .env
+    environment:
+      CAPSTONE_MODE: review
+    volumes:
+      - app-data:/var/lib/capstone
+  collector:
+    build: .
+    env_file: .env
+    command: [python, pipeline.py, all, --interval, "3600"]
+    volumes:
+      - app-data:/var/lib/capstone
+    profiles: [live-data]
+volumes:
+  app-data:

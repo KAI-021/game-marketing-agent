@@ -1,0 +1,36 @@
+{
+  "genshin": {
+    "name": "Genshin Impact",
+    "queries": [
+      "\"Genshin Impact\"",
+      "\u539f\u795e"
+    ],
+    "tags": [
+      "genshinimpact",
+      "\u539f\u795e"
+    ],
+    "subreddit": "Genshin_Impact",
+    "youtube_channels": [
+      "UCiS882YPwZt1NfaM0gR0D9Q",
+      "UCAVR6Q0YgYa8xwz8rdg9Mrg"
+    ]
+  },
+  "identityv": {
+    "name": "Identity V",
+    "queries": [
+      "\"Identity V\"",
+      "\u7b2c\u4e94\u4eba\u683c",
+      "\u7b2c\u4e94\u4eba\u683c \u5206\u5c90\u70b9",
+      "\u5206\u5c90\u70b9 \u30ed\u30a4"
+    ],
+    "tags": [
+      "identityv",
+      "\u7b2c\u4e94\u4eba\u683c"
+    ],
+    "subreddit": "IdentityV",
+    "youtube_channels": [
+      "UC1FRTIuM6_dGdGcpJU81U-g",
+      "UCo5pHsgk0RaUek1ORd0PyXA"
+    ]
+  }
+}

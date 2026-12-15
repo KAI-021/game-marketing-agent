@@ -1,0 +1,554 @@
+import copy
+import hashlib
+import hmac
+import json
+import os
+from subprocess import TimeoutExpired
+from collections import Counter
+from urllib.parse import urlparse
+
+import streamlit as st
+
+import pipeline as p
+from agent_board import AGENTS, workflow_graph
+from asset_catalog import read_catalog
+from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
+from briefing import make_cards
+from hook_presets import PRESETS, selected_preset
+from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
+from media_workspace import show as show_media_library, upload_source
+from quality import summarize
+from reference_video import MAX_BYTES as MAX_REFERENCE_BYTES, inspect_reference
+import video as v
+from visual_match import match_visual
+from workflow import shot_brief, step
+
+st.set_page_config(page_title="Game Marketing Agents", layout="wide")
+st.session_state.setdefault("interface-language", initial_language())
+
+review_mode = os.getenv("CAPSTONE_MODE") == "review"
+operator_code = os.getenv("CAPSTONE_OPERATOR_CODE") if review_mode else None
+attempt = st.sidebar.text_input(t("Operator access code"), type="password") if operator_code else ""
+locked = review_mode and not (operator_code and hmac.compare_digest(attempt.encode(), operator_code.encode()))
+game_options = {config["name"]: key for key, config in p.GAMES.items()}
+game_labels = {name: t(name) for name in game_options}
+with st.container(key="workspace-header"):
+    title, picker, language = st.columns([3.3, 1.7, 1], vertical_alignment="center", gap="small")
+    with language, st.container(key="language-picker"):
+        st.segmented_control("Language", ["zh", "en"], key="interface-language",
+                             format_func=language_name, label_visibility="collapsed", on_change=remember_language)
+    title.title(t("Game Marketing"), anchor=False)
+    if not locked:
+        with picker, st.container(key="game-picker"):
+            previous = st.session_state.get("current_game", next(iter(game_options)))
+            if not st.session_state.get("game-switch"):
+                st.session_state["game-switch"] = previous
+            selected = st.segmented_control(t("Game"), list(game_options), key="game-switch",
+                                            format_func=game_labels.__getitem__,
+                                            label_visibility="collapsed")
+            st.session_state["current_game"] = selected or previous
+            game = game_options[st.session_state["current_game"]]
+if not locked:
+    state = st.session_state.setdefault(game, {})
+node = workflow_graph()
+if not node:
+    st.stop()
+
+heading = next(name for key, name in AGENTS if key == node)
+with st.container(key="agent-heading"):
+    st.header(t(heading), anchor=False)
+if locked:
+    st.info(t("Operator access is required to run this step."))
+    st.stop()
+
+
+def report_error(exc):
+    st.error(t(str(exc)) if isinstance(exc, ValueError) else t("Unexpected processing error ({error})",
+                                                             error=type(exc).__name__))
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+if node == "trends":
+    with st.container(key="trend-controls"):
+        filter_column, action_column = st.columns([3, 2], vertical_alignment="bottom")
+        windows_available = list(p.DISCUSSION_WINDOWS)
+        window_labels = {option: t(f"Last {option}") for option in windows_available}
+        age = filter_column.selectbox(t("Discussion window"), windows_available,
+                                      index=windows_available.index(state.get("discussion_window", "1 month")),
+                                      format_func=window_labels.__getitem__, key=f"freshness-{game}")
+        with action_column, st.container(key="collect-action"):
+            collect_now = st.button(t("Collect public discussion"), key=f"collect-{game}", type="primary")
+    result = []
+    if collect_now:
+        with st.spinner(t("Collecting public discussion")):
+            result = p.collect(game)
+    state["discussion_window"] = age
+    window = p.discussion_start(age)
+    posts, history = p.evidence(game, since=window), p.runs(game)
+    coverage = p.evidence_coverage(game, window)
+    counts = Counter(lang for post in posts for lang in post["lang"].split(",") if lang != "und")
+    automatic_sources = {post["source"] for post in posts if post["origin"] == "automatic"}
+    with st.container(key="trend-metrics"):
+        metrics = st.columns(3)
+        metrics[0].metric(t("Captured posts in window"), coverage["total"])
+        metrics[1].metric(t("Automatic sources in sample"), len(automatic_sources))
+        metrics[2].metric(t("Language labels in sample"), len(counts))
+    if coverage["total"]:
+        first, last = (p.utc(coverage[key]).astimezone(p.BEIJING).strftime("%Y-%m-%d %H:%M")
+                       for key in ("earliest", "latest"))
+        st.caption(t("Captured posts span {first} to {last} (Beijing time). Analysis uses {shown} "
+                     "of {total} captured posts, up to the most recent 60.",
+                     first=first, last=last, shown=len(posts), total=coverage["total"]))
+    else:
+        st.caption(t("No captured posts fall within this window."))
+    snapshot_imported = state.pop("snapshot_imported", False)
+    with st.expander(t("Import existing posts (optional)"), expanded=snapshot_imported):
+        st.write(t("Use this when you already have real posts saved elsewhere and want to add them to the selected game. "
+                   "For example, include manually reviewed posts from a source that automatic collection does not cover."))
+        st.caption(t("For normal use, choose Collect public discussion. Imported posts are labeled as manual evidence "
+                     "and are excluded from automatic lifecycle counts."))
+        st.caption(t("Accepted format: JSON array with platform, url, text, lang, and published including a time zone."))
+        with st.container(key="snapshot-uploader"):
+            if st.session_state["interface-language"] == "zh":
+                upload_label = json.dumps(t("Choose file"), ensure_ascii=False)
+                upload_hint = json.dumps(t("200 MB per file · JSON only"), ensure_ascii=False)
+                st.html(f"""<style>
+                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"] {{
+                    font-size: 0;
+                }}
+                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"] > *,
+                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzoneInstructions"] > * {{
+                    display: none;
+                }}
+                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"]::after {{
+                    content: {upload_label}; font-size: .95rem;
+                }}
+                .st-key-snapshot-uploader [data-testid="stFileUploaderDropzoneInstructions"]::after {{
+                    content: {upload_hint}; font-size: .875rem; color: #617187;
+                }}
+                </style>""")
+            file = st.file_uploader(t("Evidence JSON"), type=["json"], key=f"evidence-{game}")
+        if file and st.button(t("Import posts"), key=f"import-{game}"):
+            try:
+                p.import_evidence(game, file.getvalue().decode("utf-8-sig"))
+                state["snapshot_imported"] = True
+                st.rerun()
+            except (ValueError, KeyError, TypeError) as exc:
+                report_error(exc)
+        if snapshot_imported:
+            st.success(t("Posts imported"))
+    with st.expander(t("Collection status and timestamps"), expanded=bool(result or state.get("youtube_probe"))):
+        if st.button(t("Test YouTube connection"), key=f"youtube-probe-{game}"):
+            with st.spinner(t("Testing access to public YouTube comments")):
+                state["youtube_probe"] = p.probe_youtube(game)
+        if probe := state.get("youtube_probe"):
+            if probe["detail"]:
+                st.warning(t("YouTube connection check failed · {reason}", reason=t(probe["detail"])))
+            else:
+                st.success(t("Connected to YouTube · {count} comments returned. The probe did not save comments.",
+                             count=probe["count"]))
+        if result:
+            st.dataframe([{"Source": source, "Status": t(status), "Received": count, "Details": t(details)}
+                          for source, status, count, details in result],
+                         hide_index=True, column_config=labels_for("Source", "Status", "Received", "Details"))
+        if history:
+            st.dataframe(history[:20], hide_index=True, column_config=labels_for("source", "status", "count", "time"))
+    with st.expander(t("Data quality and hourly counts")):
+        quality = summarize(game)
+        st.caption(t("Times are in Beijing. Counts reflect captured posts. The current hour is partial; zero indicates no captured posts."
+                   "The primary platform language tag is used. Promotional flags are heuristic. Bot labels are unavailable."))
+        st.dataframe([{
+            "Source": row["platform"],
+            "Priority": t("Primary candidate") if row["platform"] in p.SOURCES["primary_candidates"] else t("Supplemental"),
+            "Status": t(row["status"]), "Total samples": row["total"],
+            "Languages": str(row["language_labels"]), "Suspected promotion / total": (
+                f"{row['suspected_promotion']}/{row['total']}" if row["total"] else "—"),
+            "In-batch duplicates / received": (
+                f"{row['batch_duplicates']}/{row['last_batch_received']}"
+                if row["batch_duplicates"] is not None and row["last_batch_received"] else "—"),
+            "Instance": ", ".join(row["instances"]),
+        } for row in quality], hide_index=True,
+            column_config=labels_for("Source", "Priority", "Status", "Total samples", "Languages",
+                                     "Suspected promotion / total", "In-batch duplicates / received", "Instance"))
+        hour = t("Hour")
+        hour_rows = [{hour: slot, **{row["platform"]: row["per_hour"][slot] for row in quality}}
+                     for slot in quality[0]["per_hour"]]
+        available = [row["platform"] for row in quality if row["total"]]
+        if available:
+            blue_series = ["#315F9E", "#78AAD8", "#497EB4", "#A2C8EA"]
+            st.line_chart([{key: row[key] for key in [hour, *available]} for row in hour_rows],
+                          x=hour, y=available, color=blue_series[:len(available)])
+        st.dataframe(hour_rows, hide_index=True)
+    if posts:
+        with st.expander(t("Source evidence and rules baseline")):
+            st.dataframe([{k: row[k] for k in ("id", "source", "lang", "published", "text", "url")}
+                          | {"instance": row["instance"]} for row in posts], hide_index=True,
+                         column_config={**labels_for("id", "source", "lang", "published", "text", "instance"),
+                                        "url": st.column_config.LinkColumn(t("Original post"))})
+            groups = p.baseline(posts)
+            st.write(t("The rules baseline produced {total} groups and merged {merged} groups.",
+                       total=len(groups), merged=sum(len(group) > 1 for group in groups)))
+            st.json([group for group in groups if len(group) > 1])
+        if st.button(t("Analyze and suggest topics"), key=f"analyze-{game}"):
+            try:
+                with st.spinner(t("Grouping posts and checking exact quotes")):
+                    state["events"] = step(state, "Trend analysis agent", lambda: p.analyze(posts))
+                    state["event_window"] = age
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                report_error(exc)
+        with st.expander(t("Create a manual candidate")):
+            selectable = {f"{post['id']} · {post['text'][:65]}": post["id"] for post in posts}
+            labels = st.multiselect(t("Select evidence posts"), list(selectable), key=f"evidence-pick-{game}")
+            marked = {selectable[label] for label in labels}
+            manual_title = st.text_input(t("Candidate title"), key=f"human-title-{game}")
+            manual_angle = st.text_input(t("Angle"), key=f"human-angle-{game}")
+            if st.button(t("Add manual candidate"), key=f"human-add-{game}",
+                         disabled=not (marked and manual_title.strip() and manual_angle.strip())):
+                if state.get("event_window") != age:
+                    state["events"] = []
+                state["event_window"] = age
+                state.setdefault("events", []).append({
+                    "title": manual_title.strip(), "angle": manual_angle.strip(),
+                    "demand": "Manual candidate, pending review", "sentiment": "Manual candidate, pending review",
+                    "method": "manual", "evidence": [
+                        {**post, "quote": post["text"]} for post in posts if post["id"] in marked],
+                })
+    else:
+        st.info(t("Collect or import discussion to analyze topics."))
+    events = state.get("events", []) if state.get("event_window") == age else []
+    if events:
+        options = {f"{i + 1} · {candidate['title']}": i for i, candidate in enumerate(events)}
+        label = st.selectbox(t("Topic candidate"), list(options), key=f"candidate-{game}")
+        selected = options[label]
+        event = events[selected]
+        kind = {"event": "Possible shared event", "topic": "Discussion theme", "single": "Single-post lead"}.get(
+            event.get("kind"), "Manual candidate")
+        st.caption(t(kind))
+        trend = p.trend_windows(event, history)
+        st.markdown(f"**{t('Player request')}** {t(event['demand'])}  \n**{t('Sentiment')}** {t(event['sentiment'])}  \n"
+                    f"**{t('Angle')}** {event['angle']}  \n**{t('Lifecycle')}** {t(trend['status'])}")
+        st.caption(t("Previous 24h: {previous} · Latest 24h: {latest}. {reason}",
+                     previous=trend["previous_24h"], latest=trend["latest_24h"], reason=t(trend["reason"])))
+        if event.get("method") == "manual":
+            st.caption(t("This manual candidate uses the selected source posts."))
+        else:
+            st.caption(t("Exact quotes were checked. Review whether the sources support the grouping and interpretation."))
+        for post in event["evidence"]:
+            st.link_button(t("Original post · {source}", source=post["source"]), post["url"])
+            st.text(post["quote"])
+        angle = st.text_input(t("Edit the proposed angle"), value=event["angle"],
+                              key=f"angle-{game}-{sha(event['angle'].encode())[:10]}")
+        approve, reject = st.columns(2)
+        if approve.button(t("Approve and open Script Writer"), key=f"choose-{game}", disabled=not angle.strip()):
+            for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
+                state.pop(key, None)
+            state.update(events=events, event_window=age, topic={**event, "angle": angle.strip()})
+            st.session_state["workflow_node"] = "writer"
+            st.rerun()
+        if reject.button(t("Reject candidate"), key=f"reject-{game}"):
+            remaining = [item for i, item in enumerate(events) if i != selected]
+            state["events"] = remaining
+            st.rerun()
+    if state.get("topic"):
+        st.success(t("Approved topic · {title}", title=state["topic"]["title"]))
+
+elif node == "hooks":
+    if preset := PRESETS.get(game):
+        with st.container(key="default-hook", border=True):
+            st.subheader(t("Default hook"))
+            st.markdown(f"**{t(preset['title'])}**")
+            st.write(f"“{preset['opening_line']}”")
+            st.caption(t("First three seconds"))
+            st.write(t(preset["first_three_seconds"]))
+            st.caption(t("What the opening promises"))
+            st.write(t(preset["payoff"]))
+            st.caption(t("A ready-to-use editorial template. Benchmark performance has not been measured."))
+            st.caption(t("Script Writer uses this automatically when no reference has been analyzed."))
+            if state.get("reference_library"):
+                state["prefer_hook_preset"] = st.checkbox(
+                    t("Use this hook even when reference analysis is available"),
+                    value=state.get("prefer_hook_preset", False), key=f"prefer-default-hook-{game}",
+                )
+    st.subheader(t("Analyze a reference video"))
+    files = st.file_uploader(t("Reference videos for analysis"), type=["mp4", "mov", "mkv", "webm"],
+                             accept_multiple_files=True, key=f"reference-{game}")
+    st.caption(t("Up to five clips, 200 MB each and 500 MB per batch. Analysis samples the first 60 seconds."))
+    st.caption(t("Sampled frames and opening audio may be sent to the model provider."))
+    valid_batch = len(files) <= 5 and sum(file.size for file in files) <= MAX_BATCH_BYTES
+    valid_batch = valid_batch and all(0 < file.size <= MAX_REFERENCE_BYTES for file in files)
+    if files and not valid_batch:
+        st.warning(t("Choose up to five clips within the per-file and batch size limits."))
+    references_to_analyze = []
+    if valid_batch:
+        for index, file in enumerate(files):
+            link = st.text_input(t("Original URL for {filename} (optional)", filename=file.name),
+                                 key=f"reference-url-{game}-{index}-{file.name}-{file.size}").strip()
+            parsed = urlparse(link)
+            if link and (parsed.scheme != "https" or not parsed.hostname):
+                st.warning(t("Use an HTTPS source link for {filename}.", filename=file.name))
+                valid_batch = False
+            references_to_analyze.append((file, link))
+    if st.button(t("Analyze hook, pacing, and captions"), key=f"inspect-{game}",
+                 disabled=not files or not valid_batch):
+        library = state.setdefault("reference_library", {})
+        for file, link in references_to_analyze:
+            content = file.getvalue()
+            signature = (sha(content), file.name, link)
+            try:
+                breakdown = library.get(signature)
+                if breakdown is None:
+                    with st.spinner(t("Analyzing {filename}", filename=file.name)):
+                        breakdown = step(state, "Reference analysis agent",
+                                         lambda: inspect_reference(content, file.name, link))
+                library.pop(signature, None)
+                library[signature] = breakdown
+                if len(library) > 5:
+                    library.pop(next(iter(library)))
+            except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+                st.caption(file.name)
+                report_error(exc)
+
+    references = list(state.get("reference_library", {}).values())
+    if references:
+        selected_reference = st.selectbox(t("Analyzed reference"), range(len(references)),
+                                          index=len(references) - 1,
+                                          format_func=lambda index: references[index]["reference"],
+                                          key=f"analyzed-reference-{game}")
+        report = references[selected_reference]
+        for label, key in (("First three seconds", "hook"), ("Narrative pacing", "pace"), ("Caption style", "captions")):
+            row = report[key]
+            st.markdown(f"**{t(label)}** {row['observation']}")
+            st.caption(t("Evidence frames {frames}", frames=", ".join(f"{time:.2f}s" for time in row["seconds"])))
+        st.caption(t("Technique to reuse {technique}", technique=report["transfer"]))
+        st.caption(t("Analysis limits {limits}. Reference performance has not been verified.",
+                     limits=report["limitations"]))
+        if report["opening_audio"]["text"]:
+            st.caption(t("Opening transcript {text}", text=report["opening_audio"]["text"]))
+        else:
+            st.caption(t(report["opening_audio"]["status"]))
+    if references:
+        st.caption(t("{count} analyzed reference clips in this session.", count=len(references)))
+        if st.button(t("Clear analyzed references"), key=f"clear-references-{game}"):
+            state.pop("reference_library", None)
+            st.rerun()
+
+else:
+    topic = state.get("topic")
+    if not topic:
+        st.info(t("Approve a topic in Trend Analyst first."))
+        st.stop()
+    st.caption(topic["title"])
+
+if node == "writer":
+    references = list(state.get("reference_library", {}).values())
+    preset = selected_preset(game, references, state.get("prefer_hook_preset", False))
+    if preset:
+        st.caption(t("Opening template · {title}", title=t(preset["title"])))
+    elif references:
+        st.caption(t("Opening method · Analyzed references"))
+    if st.button(t("Generate storyboard and run checks"), key=f"draft-{game}"):
+        try:
+            with st.spinner(t("Generating the English storyboard")):
+                draft = step(state, "Writer and script review agents",
+                             lambda: v.draft(topic, references, [], hook_preset=preset))
+            state.update(draft=draft, revision=state.get("revision", 0) + 1, voices={})
+            for key in ("rough", "before", "preview", "visual_matches"):
+                state.pop(key, None)
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+            report_error(exc)
+    draft = state.get("draft")
+    if draft:
+        st.dataframe([{"Shot": s["scene"], "Length (s)": s["seconds"], "Narration": s["narration"],
+                       "Captions": s["subtitle"], "What to film or find": s["visual"],
+                       "Intended effect": s.get("purpose", ""), "Evidence": s["evidence_ids"],
+                       "Reference structure": s.get("structure_ids", [])}
+                      for s in draft["scenes"]], hide_index=True,
+                     column_config=labels_for("Shot", "Length (s)", "Narration", "Captions",
+                                              "What to film or find", "Intended effect", "Evidence",
+                                              "Reference structure"))
+        if used := draft.get("hook_preset"):
+            st.caption(t("Opening template used in this draft · {title}", title=t(used["title"])))
+        elif not draft.get("breakdown"):
+            st.caption(t("This draft proposes an original hook. No benchmark clip was analyzed for this draft."))
+        st.button(t("Open script review"), key="go-to-review",
+                  on_click=lambda: st.session_state.update(workflow_node="review"))
+
+if node == "review":
+    draft = state.get("draft")
+    if not draft:
+        st.info(t("Generate a storyboard in Script Writer first."))
+    else:
+        with st.expander(t("Reference analysis and script checks"), expanded=True):
+            st.write(draft["title"])
+            st.json(draft["breakdown"], expanded=False)
+            st.write(draft["review_notes"])
+            for warning in draft["warnings"]:
+                st.warning(warning)
+            if draft.get("agent_audit"):
+                st.dataframe(draft["agent_audit"], hide_index=True,
+                             column_config=labels_for("stage", "attempt", "status", "details"))
+            if draft.get("review"):
+                st.json(draft["review"], expanded=False)
+        if draft.get("blocked"):
+            st.error(t("Script review did not clear this draft. Review the findings and regenerate the storyboard."))
+            st.stop()
+
+        hook = draft["scenes"][0]
+        st.markdown(f"**{t('Opening hook (first three seconds)')}**")
+        st.write(hook["visual"], hook.get("purpose", ""))
+        if used := draft.get("hook_preset"):
+            st.caption(t("Opening template used in this draft · {title}", title=t(used["title"])))
+        st.download_button(t("Download storyboard and recording brief"), shot_brief(draft, topic),
+                           file_name="storyboard-and-recording-brief.md", mime="text/markdown")
+        st.subheader(t("2. Upload production footage"))
+        st.caption(t("Film or source the shots above. Upload the original clips and keep their credits with the files."))
+        upload_source(game, "production")
+        with st.expander(t("Manage the media library")):
+            show_media_library(game, allow_upload=False)
+        items, listed_references, _ = records(game)
+        library_clips = windows(items)
+        assets = {}
+        credits = {name: {key: clip[key] for key in ("source", "credit", "permission")}
+                   for name, clip in library_clips.items()}
+        available_references = {row["url"]: row["title"] for row in listed_references}
+        try:
+            for entry in read_catalog()["entries"]:
+                if entry["game"] == game:
+                    available_references.setdefault(entry["source_url"], entry["title"])
+        except (ValueError, OSError):
+            st.warning(t("The configured source manifest could not be read."))
+        topic_terms = tokens(topic["title"] + " " + topic["angle"])
+        linked = sorted(available_references.items(),
+                        key=lambda row: len(topic_terms.intersection(tokens(row[1]))), reverse=True)
+        if linked:
+            with st.expander(t("Reference sources for this topic")):
+                for url, title in linked[:5]:
+                    st.link_button(title, url)
+                st.caption(t("Reference links are kept separate from reusable files in the Media library."))
+        st.subheader(t("3. Match footage and make a rough cut"))
+        if not library_clips:
+            st.info(t("Upload production footage to check the visual matches."))
+        if st.button(t("Check library footage against the storyboard"), key=f"visual-match-{game}",
+                     disabled=not library_clips or bool(draft.get("blocked"))):
+            try:
+                with st.spinner(t("Checking timestamped source frames")):
+                    state["visual_matches"] = step(state, "Visual matching",
+                                                   lambda: match_visual(game, draft["scenes"], library_clips))
+            except (ValueError, OSError, RuntimeError, KeyError, TypeError, TimeoutExpired) as exc:
+                report_error(exc)
+        visual_scenes, visual_audit = state.get("visual_matches", (draft["scenes"], []))
+        suggestions = copy.deepcopy(visual_scenes)
+        if visual_audit:
+            st.dataframe(visual_audit, hide_index=True,
+                         column_config=labels_for("Shot", "Status", "Asset", "Source start (s)",
+                                                  "Evidence (s)", "Observation"))
+        missing = [{"Shot": row["scene"], "Needed visual": row["visual"], "Duration (s)": row["seconds"]}
+                   for row in suggestions if not row["asset"]]
+        st.caption(t("Reusable footage matches {matched} of {total} shots.",
+                     matched=len(suggestions) - len(missing), total=len(suggestions)))
+        if missing:
+            st.dataframe(missing, hide_index=True, column_config=labels_for("Shot", "Needed visual", "Duration (s)"))
+        if st.checkbox(t("Use original editorial cards for unmatched shots"), value=False, key=f"cards-{game}"):
+            for name, image in make_cards(draft["scenes"], p.GAMES[game]["name"]).items():
+                assets[name] = image
+                credits[name] = {"source": "Original editorial graphic", "credit": "Game Marketing Agent",
+                                 "permission": "Project-created graphic; no gameplay imagery"}
+            for scene in suggestions:
+                if not scene["asset"]:
+                    scene["asset"] = f"Editorial card {scene['scene']}"
+        if any(not row["asset"] for row in suggestions):
+            st.caption(t("Select cleared media in the edit table to fill any gaps."))
+        initial = state.get("before", suggestions)
+        fields = ("scene", "order", "asset", "start", "seconds", "narration", "subtitle")
+        label = "Review edit" if state.get("rough") else "Rough-cut timeline"
+        st.markdown(f"**{t(label)}**")
+        edited = st.data_editor([{k: row[k] for k in fields} for row in initial],
+                                disabled=["scene"], hide_index=True, num_rows="fixed",
+                                column_config={**labels_for("scene", "order", "start", "seconds", "narration", "subtitle"),
+                                               "asset": st.column_config.SelectboxColumn(
+                                    t("Media"), options=["", *credits], required=True)},
+                                key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}")
+        current = [{**ref, **row} for ref, row in zip(initial, edited)]
+        original_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in draft["scenes"]}
+        edited_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in current}
+        text_confirmed = True
+        if edited_text != original_text:
+            edit_id = sha(json.dumps(edited_text, ensure_ascii=True, sort_keys=True).encode())
+            text_confirmed = st.checkbox(t("I checked the revised narration and captions against the cited sources."),
+                                         key=f"verify-edited-script-{game}-{edit_id}")
+        all_approved = text_confirmed and not draft.get("blocked", False) and all(
+            row["asset"] in assets or (
+                row["asset"] in library_clips
+                and 0 <= float(row["start"]) <= library_clips[row["asset"]]["duration"] - float(row["seconds"]) + 0.05
+            )
+            for row in current
+        )
+
+        def selected_assets():
+            selected = dict(assets)
+            loaded = {}
+            for row in current:
+                name = row["asset"]
+                if name in library_clips:
+                    digest = library_clips[name]["digest"]
+                    if digest not in loaded:
+                        loaded[digest] = read_file(game, digest)
+                    selected[name] = loaded[digest]
+            return selected
+
+        selected_names = {row["asset"] for row in current}
+        signature = sha(json.dumps({
+            "layout": v.layout(current),
+            "credits": {name: credits[name] for name in selected_names if name in credits},
+            "assets": {name: sha(assets[name]) for name in selected_names if name in assets},
+            "library": {name: library_clips[name]["digest"] for name in selected_names if name in library_clips},
+        }, ensure_ascii=True, sort_keys=True).encode())
+        if not state.get("before"):
+            if st.button(t("Render rough cut"), key=f"rough-{game}", disabled=not all_approved):
+                try:
+                    with st.spinner(t("Generating narration, captions, and rough cut")):
+                        rendered = step(state, "Narration, captions, and rough cut",
+                                        lambda: v.render(current, selected_assets(), state["voices"], credits=credits))
+                    state["rough"] = rendered
+                    state["preview"] = (signature, rendered)
+                    state["before"] = current
+                    st.rerun()
+                except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
+                    report_error(exc)
+        else:
+            with st.expander(t("Original rough cut")):
+                st.video(state["rough"])
+            current_preview = state.get("preview")
+            up_to_date = bool(current_preview and current_preview[0] == signature)
+            if st.button(t("Preview edited cut"), key=f"preview-{game}", disabled=not all_approved or up_to_date):
+                try:
+                    with st.spinner(t("Rendering edited cut")):
+                        finished = step(state, "Edited cut",
+                                        lambda: v.render(current, selected_assets(), state["voices"], credits=credits))
+                    state["preview"] = (signature, finished)
+                except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
+                    report_error(exc)
+            if state.get("preview") and state["preview"][0] == signature:
+                st.video(state["preview"][1])
+                note = st.text_input(t("Review note (optional)"), key=f"note-{signature}")
+                reviewed = st.checkbox(t("I reviewed the visuals, subtitles, narration, evidence, and credits for this version."),
+                                       key=f"review-{signature}")
+                if reviewed and all_approved and all(row["asset"] in library_clips for row in current):
+                    package = v.export_package(state["preview"][1], state["before"], current,
+                                               draft["breakdown"], {row["asset"]: credits[row["asset"]]
+                                                                  for row in current}, note, topic,
+                                               workflow={"stages": state.get("workflow_log", []),
+                                                         "script_review": draft.get("agent_audit", []),
+                                                         "human_revised_script": edited_text != original_text,
+                                                         "hook_preset": draft.get("hook_preset"),
+                                                         "visual_matching": visual_audit})
+                    st.download_button(t("Download MP4 and production record"), package, file_name="capstone-final.zip")
+                elif reviewed and any(row["asset"] not in library_clips for row in current):
+                    st.caption(t("Editorial cards are available in previews. Add source footage for final export."))
+    if state.get("workflow_log"):
+        with st.expander(t("Workflow run log")):
+            st.dataframe(state["workflow_log"], hide_index=True,
+                         column_config=labels_for("Stage", "Status", "Seconds", "Time (UTC)"))

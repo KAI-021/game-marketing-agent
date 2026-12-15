@@ -1,0 +1,65 @@
+{
+  "download_hosts": [],
+  "entries": [
+    {
+      "id": "identityv-crossroads-of-redemption-preview",
+      "game": "identityv",
+      "mode": "reference_only",
+      "title": "Crossroads of Redemption: official gameplay preview",
+      "source_url": "https://x.com/GameIdentityV/status/2131615029191467394",
+      "credit": "NetEase Identity V",
+      "tags": "crossroads of redemption herztier boss battle team gameplay december 17",
+      "permission": "Official playback reference. No reusable source file is recorded."
+    },
+    {
+      "id": "identityv-chief-editor-skill-preview",
+      "game": "identityv",
+      "mode": "reference_only",
+      "title": "Chief Editor: official test-server skill showcase",
+      "source_url": "https://www.bilibili.com/video/BV19G15z8EBY",
+      "credit": "NetEase Identity V",
+      "tags": "chief editor roy kafe revision area hunter directional revision chase",
+      "permission": "Official test-server playback reference. No reusable source file is recorded. Check final mechanics against the live patch."
+    },
+    {
+      "id": "identityv-live-action-preview",
+      "game": "identityv",
+      "mode": "reference_only",
+      "title": "Point of Divergence: official English live-action PV",
+      "source_url": "https://www.youtube.com/watch?v=WwFhi1V7sqk",
+      "credit": "NetEase Identity V",
+      "tags": "live action story roy point of divergence",
+      "permission": "Official playback reference. No reusable source file or editing permission is recorded."
+    },
+    {
+      "id": "identityv-story-preview",
+      "game": "identityv",
+      "mode": "reference_only",
+      "title": "Point of Divergence: official story trailer",
+      "source_url": "https://www.bilibili.com/video/BV1j9kazyEYW/",
+      "credit": "NetEase Identity V",
+      "tags": "story manor manuscript roy point of divergence",
+      "permission": "Official player reference. The source states that reposting requires permission."
+    },
+    {
+      "id": "identityv-in-game-showcase",
+      "game": "identityv",
+      "mode": "reference_only",
+      "title": "Point of Divergence: official in-game showcase",
+      "source_url": "https://www.bilibili.com/video/BV1RiCqzsE53/",
+      "credit": "NetEase Identity V",
+      "tags": "official in-game showcase event rewards sculptor manor",
+      "permission": "Official player reference. The source states that reposting requires permission."
+    },
+    {
+      "id": "genshin-version-preview",
+      "game": "genshin",
+      "mode": "reference_only",
+      "title": "Genshin Impact: official version 7.3 trailer",
+      "source_url": "https://genshin.hoyoverse.com/en/news/detail/167646",
+      "credit": "HoYoverse",
+      "tags": "version 7.3 story environment trailer",
+      "permission": "Official player reference. No download or editing permission is recorded."
+    }
+  ]
+}

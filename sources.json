@@ -1,0 +1,7 @@
+{
+  "primary_candidates": ["YouTube", "Reddit"],
+  "supplementary": ["Bluesky", "Mastodon"],
+  "mastodon_instances": [
+    {"base_url": "https://mastodon.social", "terms_url": "https://mastodon.social/terms-of-service"}
+  ]
+}

@@ -1,0 +1,314 @@
+import csv
+import io
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import textwrap
+import wave
+import zipfile
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from pipeline import ai_provider, chat, http
+
+
+MAX_SCRIPT_ATTEMPTS = 2
+
+
+def checked_storyboard(result, evidence_ids, reference_ids):
+    scenes = result.get("scenes")
+    if not isinstance(scenes, list) or not 4 <= len(scenes) <= 7:
+        raise ValueError("The draft must contain four to seven shots")
+    if not isinstance(result.get("title"), str) or not result["title"].strip():
+        raise ValueError("The draft needs a title")
+    for index, scene in enumerate(scenes, 1):
+        if not isinstance(scene, dict):
+            raise ValueError(f"Shot {index} is not an object")
+        cited = scene.get("evidence_ids")
+        if not isinstance(cited, list) or not cited or any(
+                type(ident) is not int or ident not in evidence_ids for ident in cited):
+            raise ValueError(f"Shot {index} cites missing or unknown evidence")
+        linked = scene.get("structure_ids", [])
+        if not isinstance(linked, list) or any(
+                not isinstance(ident, str) or ident not in reference_ids for ident in linked):
+            raise ValueError(f"Shot {index} cites an unknown reference structure")
+        if not all(isinstance(scene.get(key), str) and scene[key].strip()
+                   for key in ("narration", "subtitle", "visual", "purpose")):
+            raise ValueError(f"Shot {index} is missing narration, captions, visual direction, or intended effect")
+        if type(scene.get("seconds")) not in (int, float):
+            raise ValueError(f"Shot {index} has no numeric duration")
+        scene.update(scene=index, order=index, start=0.0, asset="", structure_ids=linked)
+    if reference_ids and not any(scene["structure_ids"] for scene in scenes):
+        raise ValueError("The draft needs at least one citation to the reference structure")
+    return result
+
+
+def script_review(result, context):
+    response = chat(
+        'You are the independent script reviewer. Evaluate the supplied draft, never rewrite it. '
+        'Check claims in narration and captions against the specifically cited evidence for that scene. '
+        'Check the opening can hook the viewer in the first three seconds, date language is justified, '
+        'and the visual directions use real or openly designated editorial material without fabricating gameplay, '
+        'game characters, or official logos. Check attribution and disclosure directions where applicable. '
+        'Return JSON {"decision":"pass|revise","issues":[{"scene":1,"severity":"blocker|advice",'
+        '"reason":"","fix":""}]}. Use scene 0 for a whole-video issue. '
+        'Mark unsupported factual claims and forbidden media instructions as blockers. '
+        'Never penalize a missing source file at script review. Asset matching checks availability separately. '
+        'Passing with advice or no issues is valid. Every revise decision must contain at least one blocker.',
+        {"event": context["event"], "references": context["references"],
+         "hook_template": context.get("hook_template"), "draft": result})
+    decision = response.get("decision")
+    issues = response.get("issues")
+    if decision not in ("pass", "revise") or not isinstance(issues, list) or len(issues) > 14:
+        raise ValueError("The script reviewer returned an invalid decision or issue list")
+    for issue in issues:
+        if not isinstance(issue, dict) or type(issue.get("scene")) is not int or not (
+                0 <= issue["scene"] <= len(result["scenes"])) or issue.get("severity") not in ("blocker", "advice"):
+            raise ValueError("The script reviewer returned an invalid issue")
+        if not all(isinstance(issue.get(key), str) and issue[key].strip() for key in ("reason", "fix")):
+            raise ValueError("Review issues require both a reason and a proposed fix")
+    if (decision == "revise") != any(issue["severity"] == "blocker" for issue in issues):
+        raise ValueError("The script review decision does not agree with its reported blockers")
+    return {"decision": decision, "issues": issues}
+
+
+def draft(event, references, assets, *, hook_preset=None):
+    context = {
+        "event": {**event, "evidence": [{key: post[key] for key in ("id", "quote", "url")}
+                                      for post in event["evidence"]]},
+        "references": [{**reference, "structure_id": f"R{index}"}
+                       for index, reference in enumerate(references, 1)],
+        "asset_tags": assets,
+        "hook_template": hook_preset,
+    }
+    evidence_ids = {post["id"] for post in event["evidence"]}
+    reference_ids = {reference["structure_id"] for reference in context["references"]}
+    audit = []
+    previous = None
+    feedback = []
+    output = None
+    for attempt in range(1, MAX_SCRIPT_ATTEMPTS + 1):
+        try:
+            proposed = chat(
+                'You are the script writer. Write an English news or discussion short for the approved topic. '
+                'Attribute player opinions and omit unverifiable facts. Do not copy reference dialogue. '
+                'When reference analysis is supplied, apply its techniques and cite their structure IDs in relevant shots. '
+                'When a hook template is supplied, adapt its opening and payoff to the actual topic. '
+                'The template gives a creative structure and supplies no facts or benchmark evidence. '
+                'If analyzed reference clips are also present, use them for pacing or caption technique. '
+                'Without a template or reference analysis, propose an original hook. '
+                'Never claim that a benchmark was analyzed unless one was supplied. '
+                'Write a filmable shot plan even when no source video is available. '
+                'Specify what to shoot or find, the visible action or framing, and what each shot should achieve. '
+                'Never synthesize game footage, characters or official logos. '
+                'Return JSON {"title":"","scenes":[{"seconds":8,"narration":"","subtitle":"","visual":"",'
+                '"purpose":"","card_title":"","evidence_ids":[1],"structure_ids":["R1"]}]}. '
+                'Use four to seven shots totaling 30 to 60 seconds, each lasting at least 3 seconds. '
+                'Open with a hook in the first three seconds, keep captions brief, and keep card titles under seven words. '
+                'Give each shot one continuous visual from a single source, with any montage split into separate shots. '
+                'Cite at least one supplied evidence ID per shot. Include a structure ID where a technique informed a shot. '
+                'Use an empty structure ID list when no technique applies. Address all blocker feedback on a revision.',
+                {**context, "previous_draft": previous, "revision_feedback": feedback})
+            proposed = checked_storyboard(proposed, evidence_ids, reference_ids)
+        except ValueError as exc:
+            feedback = [str(exc)]
+            audit.append({"stage": "Writer", "attempt": attempt, "status": "Invalid", "details": feedback})
+            continue
+        previous = proposed
+        audit.append({"stage": "Writer", "attempt": attempt, "status": "Drafted", "details": []})
+
+        warnings = check_script(proposed["scenes"])
+        audit.append({"stage": "Rules", "attempt": attempt,
+                      "status": "Revise" if warnings else "Pass", "details": warnings})
+        if warnings:
+            review = {"decision": "revise", "issues": []}
+            feedback = warnings
+        else:
+            try:
+                review = script_review(proposed, context)
+                feedback = [f"Shot {issue['scene']}: {issue['reason']} {issue['fix']}"
+                            for issue in review["issues"] if issue["severity"] == "blocker"]
+                audit.append({"stage": "Reviewer", "attempt": attempt,
+                              "status": review["decision"].title(), "details": feedback})
+            except (ValueError, KeyError, TypeError) as exc:
+                detail = str(exc) if isinstance(exc, ValueError) else "The reviewer returned an invalid response"
+                review = {"decision": "unverified", "issues": []}
+                feedback = [detail]
+                audit.append({"stage": "Reviewer", "attempt": attempt, "status": "Unverified", "details": feedback})
+        output = {**proposed, "review_notes": [
+            f"Shot {issue['scene']}: {issue['reason']} {issue['fix']}" for issue in review["issues"]
+        ], "warnings": feedback, "review": review, "blocked": review["decision"] != "pass",
+            "breakdown": context["references"], "hook_preset": hook_preset, "agent_audit": audit}
+        if not output["blocked"] or review["decision"] == "unverified":
+            return output
+    if output is None:
+        raise ValueError(f"Script drafting failed after {MAX_SCRIPT_ATTEMPTS} attempts. {' '.join(feedback)}")
+    return output
+
+
+def check_script(scenes):
+    issues = []
+    seconds = [float(s["seconds"]) for s in scenes]
+    if any(not 3 <= n <= 20 for n in seconds) or not 30 <= sum(seconds) <= 60:
+        issues.append("Each shot must be 3–20 seconds and the total must be 30–60 seconds")
+    for scene, duration in zip(scenes, seconds):
+        if any(not re.search(r"[A-Za-z]", str(scene[k])) or
+               re.search(r"[\u3000-\u9fff]", str(scene[k])) for k in ("narration", "subtitle")):
+            issues.append(f"Shot {scene['scene']} requires English narration and captions")
+        if len(scene["narration"].split()) > 3 * duration:
+            issues.append(f"Shot {scene['scene']} may be too fast to narrate")
+        if len(scene["subtitle"]) > 120:
+            issues.append(f"Shot {scene['scene']} exceeds 120 caption characters")
+    return issues
+
+
+def match_assets(scenes, catalog):
+    for scene in scenes:
+        tokens = set(re.findall(r"\w+", (scene["visual"] + " " + scene["narration"]).casefold()))
+        matches = [(len(tokens.intersection(re.findall(r"\w+", tags.casefold()))), name)
+                   for name, tags in catalog.items()]
+        if matches:
+            score, name = max(matches)
+            scene["asset"] = name if score else ""
+    return scenes
+
+
+def layout(scenes):
+    return [tuple(scene[k] for k in ("scene", "order", "asset", "start", "seconds", "narration", "subtitle"))
+            for scene in sorted(scenes, key=lambda row: row["scene"])]
+
+
+def ffmpeg_binary():
+    binary = shutil.which("ffmpeg")
+    if binary:
+        return binary
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        raise ValueError("FFmpeg is missing. Install requirements.txt.") from None
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def ffmpeg(args, folder):
+    cmd = [ffmpeg_binary(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y", *args]
+    result = subprocess.run(cmd, cwd=folder, capture_output=True, timeout=150)
+    if result.returncode:
+        message = result.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise ValueError("FFmpeg failed: " + (message[-1][:160] if message else str(result.returncode)))
+
+
+def caption(text, output, attribution=""):
+    canvas = Image.new("RGBA", (720, 1280))
+    draw = ImageDraw.Draw(canvas)
+    font = ImageFont.load_default(size=34)
+    lines = "\n".join(textwrap.wrap(text, width=35))
+    left, top, right, bottom = draw.multiline_textbbox((0, 0), lines, font=font, spacing=6)
+    y = 1130 - (bottom - top) // 2
+    draw.rounded_rectangle((24, y - 16, 696, y + bottom - top + 22), 16, fill=(0, 0, 0, 200))
+    draw.multiline_text((360 - (right - left) // 2, y), lines, font=font, spacing=6,
+                        align="center", fill="white")
+    label = "AI narration"
+    if attribution:
+        label += " | Footage: " + attribution
+    badge_font = ImageFont.load_default(size=22)
+    badge = "\n".join(textwrap.wrap(label, width=48))
+    _, _, _, bottom = draw.multiline_textbbox((44, 41), badge, font=badge_font, spacing=4)
+    draw.rounded_rectangle((30, 26, 690, bottom + 14), 14, fill=(0, 0, 0, 200))
+    draw.multiline_text((44, 41), badge, font=badge_font, spacing=4, fill="white")
+    canvas.save(output)
+
+
+def speech(text):
+    provider, key = ai_provider(voice=True)
+    if provider == "deepseek":
+        pcm = http("https://api.deepseek.com/v1/tools/tts", key=key, binary=True, timeout=75,
+                   payload={"text": text, "voice_id": os.getenv("DEEPSEEK_VOICE", "stella"),
+                            "format": "pcm"})
+        if not pcm or len(pcm) % 2:
+            raise ValueError("DeepSeek did not return complete 16-bit audio samples")
+        result = io.BytesIO()
+        with wave.open(result, "wb") as audio:
+            audio.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+            audio.writeframes(pcm)
+        return result.getvalue()
+    return http("https://api.openai.com/v1/audio/speech", key=key, binary=True, timeout=75,
+                payload={"model": os.getenv("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
+                         "input": text, "voice": "alloy", "response_format": "wav"})
+
+
+def render(scenes, assets, voices=None, *, credits=None):
+    issues = check_script(scenes)
+    if issues:
+        raise ValueError(" / ".join(issues))
+    ordered = sorted(scenes, key=lambda scene: scene["order"])
+    if len({s["order"] for s in ordered}) != len(ordered):
+        raise ValueError("Shot order must be unique")
+    if any(scene["asset"] not in assets for scene in ordered):
+        raise ValueError("Select cleared source media for every shot")
+    if any(not 0 <= float(scene["start"]) <= 3600 for scene in ordered):
+        raise ValueError("Clip in-points must be between 0 and 3600 seconds")
+    voices = voices if voices is not None else {}
+    with tempfile.TemporaryDirectory(prefix="capstone-") as temp:
+        folder = Path(temp)
+        files = []
+        for number, scene in enumerate(ordered):
+            length = float(scene["seconds"])
+            line = scene["narration"]
+            if line not in voices:
+                voices[line] = speech(line)
+            recorded = voices[line]
+            with wave.open(io.BytesIO(recorded), "rb") as voice:
+                duration = voice.getnframes() / voice.getframerate()
+            if duration > length:
+                raise ValueError(f"Shot {scene['scene']} narration is {duration:.1f}s. Extend the shot or shorten the line.")
+            source = assets[scene["asset"]]
+            illustrated = source.startswith(b"\x89PNG\r\n\x1a\n")
+            path = folder / f"asset{number}.{'png' if illustrated else 'mp4'}"
+            path.write_bytes(source)
+            (folder / f"voice{number}.wav").write_bytes(recorded)
+            credit = (credits or {}).get(scene["asset"], {}).get("credit", "")
+            caption(scene["subtitle"], folder / f"caption{number}.png", credit)
+            output = f"scene{number}.mp4"
+            # Extend the last frame when the selected clip ends before the scene.
+            filters = ("[0:v]scale=720:1280:force_original_aspect_ratio=decrease,"
+                       "pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,"
+                       f"tpad=stop_mode=clone:stop_duration={length}[base];"
+                       "[base][2:v]overlay=eof_action=repeat:format=auto[v]")
+            input_options = ["-loop", "1", "-framerate", "30"] if illustrated else [
+                "-ss", str(float(scene["start"]))]
+            ffmpeg([*input_options, "-i", path.name,
+                    "-i", f"voice{number}.wav", "-i", f"caption{number}.png",
+                    "-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]",
+                    "-map", "1:a:0", "-af", "apad", "-t", str(length), "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", "-preset", "veryfast", "-c:a", "aac",
+                    "-ar", "48000", "-ac", "2", output], folder)
+            files.append(f"file '{output}'")
+        (folder / "concat.txt").write_text("\n".join(files), encoding="ascii")
+        ffmpeg(["-f", "concat", "-safe", "1", "-i", "concat.txt", "-c", "copy",
+                "-movflags", "+faststart", "export.mp4"], folder)
+        return (folder / "export.mp4").read_bytes()
+
+
+def export_package(mp4, before, after, breakdown, credits, decision, topic=None, *, workflow=None):
+    import json
+
+    result = io.BytesIO()
+    with zipfile.ZipFile(result, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("final.mp4", mp4)
+        archive.writestr("production.json", json.dumps({
+            "before": before, "after": after, "reference_breakdown": breakdown,
+            "credits": credits, "editor_note": decision, "ai_voice": True,
+            "topic": topic,
+            **({"workflow": workflow} if workflow is not None else {}),
+            "platform_disclosure": "Enable the target platform's AI disclosure when publishing",
+        }, ensure_ascii=False, indent=2))
+        rows = io.StringIO()
+        writer = csv.writer(rows)
+        writer.writerow(["scene", "start", "seconds", "asset", "subtitle"])
+        for scene in sorted(after, key=lambda item: item["order"]):
+            writer.writerow([scene[k] for k in ("scene", "start", "seconds", "asset", "subtitle")])
+        archive.writestr("edit-list.csv", rows.getvalue())
+    return result.getvalue()
