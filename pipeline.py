@@ -151,11 +151,23 @@ def youtube_request(resource, key, **params):
     return http(f"https://www.googleapis.com/youtube/v3/{resource}", params=params, google_api_key=key)
 
 
+def config_value(name, default=""):
+    value = os.getenv(name)
+    if value:
+        return value
+    try:
+        import streamlit as st
+        value = st.secrets.get(name, default)
+    except Exception:
+        return default
+    return str(value) if value is not None else default
+
+
 def youtube(config, probe=False):
-    key = os.getenv("YOUTUBE_API_KEY")
+    key = config_value("YOUTUBE_API_KEY")
     if not key:
         raise ValueError("API missing YOUTUBE_API_KEY")
-    if not probe and os.getenv("YOUTUBE_COMMENTS_APPROVED", "").lower() != "true":
+    if not probe and config_value("YOUTUBE_COMMENTS_APPROVED").lower() != "true":
         raise ValueError("API connectivity checks only; production analysis use is pending approval")
     channels = youtube_request("channels", key, part="contentDetails", id=",".join(config["youtube_channels"]))
     if not channels["items"]:
