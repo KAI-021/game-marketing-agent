@@ -59,10 +59,24 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def localized_event_title(event):
+def localized_event_field(event, field):
     if st.session_state.get("interface-language") == "zh":
-        return event.get("title_zh") or t(event["title"])
-    return event["title"]
+        if field == "demand" and (
+            event.get("request_type") == "none"
+            or event.get("demand", "").strip().casefold() in {"unverified", "not verified"}
+        ):
+            return t("No explicit request identified in this sample.")
+        return event.get(f"{field}_zh") or t(event[field])
+    if field == "demand" and (
+        event.get("request_type") == "none"
+        or event.get("demand", "").strip().casefold() in {"unverified", "not verified"}
+    ):
+        return "No explicit request identified in this sample."
+    return event.get(f"{field}_en") or event[field]
+
+
+def localized_event_title(event):
+    return localized_event_field(event, "title")
 
 
 if node == "trends":
@@ -189,8 +203,15 @@ if node == "trends":
             event.get("kind"), "Manual candidate")
         st.caption(t(kind))
         trend = p.trend_windows(event, history)
-        st.markdown(f"**{t('Player request')}** {t(event['demand'])}  \n**{t('Sentiment')}** {t(event['sentiment'])}  \n"
-                    f"**{t('Angle')}** {event['angle']}  \n**{t('Lifecycle')}** {t(trend['status'])}")
+        request_type = event.get("request_type")
+        if request_type not in {"explicit", "inferred", "none"}:
+            request_type = "none" if event["demand"].strip().casefold() in {"unverified", "not verified"} else "explicit"
+        request_label = {"explicit": "Player request", "inferred": "Possible player preference",
+                         "none": "No explicit request in sample"}[request_type]
+        st.markdown(f"**{t(request_label)}** {localized_event_field(event, 'demand')}  \n"
+                    f"**{t('Sentiment')}** {localized_event_field(event, 'sentiment')}  \n"
+                    f"**{t('Angle')}** {localized_event_field(event, 'angle')}  \n"
+                    f"**{t('Lifecycle')}** {t(trend['status'])}")
         st.caption(t("Previous 24h: {previous} · Latest 24h: {latest}. {reason}",
                      previous=trend["previous_24h"], latest=trend["latest_24h"], reason=t(trend["reason"])))
         if event.get("method") == "manual":
@@ -200,13 +221,21 @@ if node == "trends":
         for post in event["evidence"]:
             st.link_button(t("Original post · {source}", source=post["source"]), post["url"])
             st.text(post["quote"])
-        angle = st.text_input(t("Edit the proposed angle"), value=event["angle"],
-                              key=f"angle-{game}-{sha(event['angle'].encode())[:10]}")
+        language = st.session_state.get("interface-language", "zh")
+        angle = st.text_input(t("Edit the proposed angle"), value=localized_event_field(event, "angle"),
+                              key=f"angle-{game}-{language}-{sha(event['title'].encode())[:10]}")
         approve, reject = st.columns(2)
         if approve.button(t("Approve and open Script Writer"), key=f"choose-{game}", disabled=not angle.strip()):
             for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
                 state.pop(key, None)
-            state.update(events=events, event_window=age, topic={**event, "angle": angle.strip()})
+            approved_event = {**event, "angle": angle.strip()}
+            if language == "zh":
+                approved_event["angle_zh"] = angle.strip()
+                approved_event["angle_en"] = event.get("angle_en") or event["angle"]
+            else:
+                approved_event["angle_en"] = angle.strip()
+                approved_event["angle_zh"] = event.get("angle_zh") or event["angle"]
+            state.update(events=events, event_window=age, topic=approved_event)
             st.session_state["workflow_node"] = "writer"
             st.rerun()
         if reject.button(t("Reject candidate"), key=f"reject-{game}"):
@@ -301,7 +330,7 @@ else:
     if not topic:
         st.info(t("Approve a topic in Trend Analyst first."))
         st.stop()
-    st.caption(topic["title"])
+    st.caption(localized_event_title(topic))
 
 if node == "writer":
     references = list(state.get("reference_library", {}).values())
