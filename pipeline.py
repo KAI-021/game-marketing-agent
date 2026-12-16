@@ -322,7 +322,26 @@ def evidence(game, *, max_age_hours=None, since=None):
     with closing(db()) as conn:
         rows = [dict(row) for row in conn.execute(
             "SELECT rowid AS id, * FROM posts WHERE " + " AND ".join(clauses) +
-            " ORDER BY published DESC, rowid DESC LIMIT 60", params)]
+            " ORDER BY published DESC, rowid DESC", params)]
+    if len(rows) > 60:
+        def language_group(post):
+            language = post.get("lang", "und").split(",", 1)[0].strip().casefold()
+            if language in {"zh", "zh-cn", "zh-tw", "zh-hans", "zh-hant"}:
+                return "zh"
+            if language.startswith("en"):
+                return "en"
+            return "other"
+
+        selected = rows[:36]
+        selected_ids = {post["id"] for post in selected}
+        for group in ("zh", "en"):
+            reserve = [post for post in rows[36:] if language_group(post) == group]
+            for post in reserve[:min(12, 60 - len(selected))]:
+                selected.append(post)
+                selected_ids.add(post["id"])
+        if len(selected) < 60:
+            selected.extend([post for post in rows if post["id"] not in selected_ids][:60 - len(selected)])
+        rows = sorted(selected, key=lambda post: (post["published"], post["id"]), reverse=True)
     for post in rows:
         post["hashtags"] = post_hashtags(post)
     return rows

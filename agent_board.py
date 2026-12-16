@@ -186,6 +186,11 @@ def workflow_graph():
             if index < len(AGENTS) - 1:
                 columns[index * 2 + 1].markdown('<div class="flow-arrow" aria-hidden="true">→</div>',
                                                unsafe_allow_html=True)
+    selected_game = st.session_state.get("current_game")
+    active_topic = st.session_state.get(selected_game, {}).get("topic") if selected_game else None
+    if active_topic:
+        title = active_topic.get("title_zh") or active_topic.get("title") or ""
+        st.caption(t("Workflow topic · {title}", title=title))
     return selected
 
 

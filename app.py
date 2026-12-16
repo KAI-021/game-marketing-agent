@@ -100,6 +100,17 @@ if node == "trends":
     coverage = p.evidence_coverage(game, window)
     counts = Counter(lang for post in posts for lang in post["lang"].split(",") if lang != "und")
     automatic_sources = {post["source"] for post in posts if post["origin"] == "automatic"}
+    language_names = {"ja": "Japanese", "en": "English", "zh": "Chinese", "zh-cn": "Chinese",
+                      "zh-tw": "Chinese", "zh-hans": "Chinese", "zh-hant": "Chinese"}
+    source_languages = {}
+    for post in posts:
+        primary_lang = post["lang"].split(",", 1)[0].strip().lower()
+        language_label = language_names.get(primary_lang, primary_lang or "und")
+        source_languages.setdefault(post["source"], Counter())[language_label] += 1
+    if source_languages:
+        st.caption(t("Language distribution by source · {distribution}", distribution=" · ".join(
+            f"{source}: " + ", ".join(f"{count} {lang}" for lang, count in sorted(langs.items()))
+            for source, langs in sorted(source_languages.items()))))
     with st.container(key="trend-metrics"):
         metrics = st.columns(3)
         metrics[0].metric(t("Captured posts in window"), coverage["total"])
@@ -172,23 +183,6 @@ if node == "trends":
                     state["event_window"] = age
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 report_error(exc)
-        with st.expander(t("Create a manual candidate")):
-            selectable = {f"{post['id']} · {post['text'][:65]}": post["id"] for post in posts}
-            labels = st.multiselect(t("Select evidence posts"), list(selectable), key=f"evidence-pick-{game}")
-            marked = {selectable[label] for label in labels}
-            manual_title = st.text_input(t("Candidate title"), key=f"human-title-{game}")
-            manual_angle = st.text_input(t("Angle"), key=f"human-angle-{game}")
-            if st.button(t("Add manual candidate"), key=f"human-add-{game}",
-                         disabled=not (marked and manual_title.strip() and manual_angle.strip())):
-                if state.get("event_window") != age:
-                    state["events"] = []
-                state["event_window"] = age
-                state.setdefault("events", []).append({
-                    "title": manual_title.strip(), "angle": manual_angle.strip(),
-                    "demand": "Manual candidate, pending review", "sentiment": "Manual candidate, pending review",
-                    "method": "manual", "evidence": [
-                        {**post, "quote": post["text"]} for post in posts if post["id"] in marked],
-                })
     else:
         st.info(t("Collect or import discussion to analyze topics."))
     events = state.get("events", []) if state.get("event_window") == age else []
@@ -200,6 +194,7 @@ if node == "trends":
               title=localized_event_title(candidate), count=len(candidate.get("evidence", []))): i
             for i, candidate in enumerate(events)
         }
+        st.caption(t("If none of these topics fits, you can create a manual topic below."))
         label = st.selectbox(t("Topic candidate"), list(options), key=f"candidate-{game}")
         selected = options[label]
         event = events[selected]
@@ -222,12 +217,35 @@ if node == "trends":
                 else:
                     approved_event["angle_en"] = angle.strip()
                     approved_event["angle_zh"] = event.get("angle_zh") or event["angle"]
-                state.update(events=events, event_window=age, topic=approved_event)
+                state.update(events=events, event_window=age, topic=approved_event,
+                             approved_topic=copy.deepcopy(approved_event))
                 st.session_state["workflow_node"] = "writer"
                 st.rerun()
             if reject.button(t("Reject candidate"), icon=":material/close:", use_container_width=True, key=f"reject-{game}"):
                 remaining = [item for i, item in enumerate(events) if i != selected]
                 state["events"] = remaining
+                st.rerun()
+    if posts:
+        with st.expander(t("Create a manual candidate"), expanded=False):
+            st.caption(t("If you are not satisfied with the recommended topics, choose the posts that support your own topic."))
+            if state.get("topic"):
+                st.caption(t("The confirmed workflow topic stays unchanged while you add another candidate."))
+            selectable = {f"{post['id']} · {post['text'][:65]}": post["id"] for post in posts}
+            labels = st.multiselect(t("Select evidence posts"), list(selectable), key=f"evidence-pick-{game}")
+            marked = {selectable[label] for label in labels}
+            manual_title = st.text_input(t("Candidate title"), key=f"human-title-{game}")
+            manual_angle = st.text_input(t("Angle"), key=f"human-angle-{game}")
+            if st.button(t("Add manual candidate"), key=f"human-add-{game}",
+                         disabled=not (marked and manual_title.strip() and manual_angle.strip())):
+                if state.get("event_window") != age:
+                    state["events"] = []
+                state["event_window"] = age
+                state.setdefault("events", []).append({
+                    "title": manual_title.strip(), "angle": manual_angle.strip(),
+                    "demand": "Manual candidate, pending review", "sentiment": "Manual candidate, pending review",
+                    "method": "manual", "evidence": [
+                        {**post, "quote": post["text"]} for post in posts if post["id"] in marked],
+                })
                 st.rerun()
     if state.get("topic"):
         st.success(t("Approved topic · {title}", title=localized_event_title(state["topic"])))
