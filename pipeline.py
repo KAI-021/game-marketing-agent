@@ -635,11 +635,29 @@ def fanwork_post(post):
                           post.get("text", ""), re.I))
 
 
+ROLE_MUSIC = re.compile(
+    r"唱歌|歌唱|翻唱|角色曲|角色\s*EP|角色歌|主题曲|テーマ曲|キャラクターソング|歌ってみた|"
+    r"アフタヌーンティー|\b(?:singing|vocal version|song cover|theme song|character song|character EP)\b",
+    re.I,
+)
+
+
+def music_discussion(event):
+    title = f"{event.get('title', '')} {event.get('title_zh', '')}"
+    return bool(ROLE_MUSIC.search(title))
+
+
 def selection_group(event):
     if event.get("method") == "manual":
         return "Manual candidate"
     if event.get("event_type") == "fanwork" or event.get("fanwork_dominated") or event.get("material_availability") == "player_created":
         return "Community insight"
+    if music_discussion(event):
+        participants = {(post.get("source"), post.get("instance"), post["author_id"])
+                        for post in event.get("member_times", event.get("evidence", []))
+                        if post.get("author_id") and ROLE_MUSIC.search(post.get("text") or "")}
+        if len(participants) < 3:
+            return "Community insight"
     return "Recommended"
 
 
@@ -925,6 +943,9 @@ def analyze(posts, timings=None):
                                    "story", "fanwork", "creator", "other"}
             if event_type not in allowed_event_types:
                 event_type = "other"
+            music_topic = music_discussion({**texts, **localized})
+            if music_topic and event_type == "official_update":
+                event_type = "other"
             material_availability = event.get("material_availability", "unknown")
             if material_availability not in {"official_assets", "in_game_capture", "player_created", "unknown"}:
                 material_availability = "unknown"
@@ -933,7 +954,7 @@ def analyze(posts, timings=None):
                 attribution = "unclear"
             if official_title_match:
                 attribution = "official_trigger"
-                if event_type in {"creator", "other"}:
+                if event_type in {"creator", "other"} and not music_topic:
                     event_type = "official_update"
                 if material_availability in {"unknown", "player_created"}:
                     material_availability = "official_assets"
@@ -1077,6 +1098,8 @@ def analyze(posts, timings=None):
                         distinct_authors=int(bool(post.get("author_id"))), platform_count=1,
                         language_count=int(bool(post.get("lang")) and post["lang"] != "und"),
                         span=[post["published"][:10]] * 2)
+            if selection_group(lead) != "Recommended":
+                continue
             families.append(lead)
             editorial_count += 1
             used_videos.add(video_id)
