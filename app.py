@@ -196,7 +196,8 @@ if node == "trends":
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Candidate ordering rubric"))
         options = {
-            f"{i + 1} · {localized_event_title(candidate)}": i
+            t("Candidate {index} · {title} · {count} posts", index=i + 1,
+              title=localized_event_title(candidate), count=len(candidate.get("evidence", []))): i
             for i, candidate in enumerate(events)
         }
         label = st.selectbox(t("Topic candidate"), list(options), key=f"candidate-{game}")
