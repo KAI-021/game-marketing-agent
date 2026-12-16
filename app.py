@@ -183,12 +183,13 @@ if node == "trends":
                     family = item.get("recommendation_family") if group == "Recommended" else None
                     with st.container(border=True):
                         if family:
-                            st.caption(t(family))
+                            st.caption(t("Version {version} family", version=family))
                         if group == "Observation":
                             st.caption(t("Early lead · insufficient evidence for recommendation"))
                         if item.get("subtopic_of"):
                             st.caption(t("Part of {title}", title=item["subtopic_of"]))
-                        label = localized_event_title(item)
+                        label = (t("Version {version} family", version=family) if family
+                                 else localized_event_title(item))
                         if group == "Recommended":
                             label = f"{position}. {label}"
                         if st.button(label, key=f"topic-card-{game}-{i}",
@@ -220,6 +221,12 @@ if node == "trends":
             if selected is not None:
                 with details:
                     event = events[selected]
+                    if event.get("family_angles"):
+                        angles = [event, *event["family_angles"]]
+                        chosen = st.selectbox(t("Choose a family angle"), range(len(angles)),
+                                              format_func=lambda index: localized_event_title(angles[index]),
+                                              key=f"family-angle-{game}-{cache_key}-{selected}")
+                        event = angles[chosen]
                     source_rows = {post["id"]: post for post in posts}
                     event = {**event, "evidence": [
                         {**item, "url": item.get("url") or source_rows.get(item.get("id"), {}).get("url")}
@@ -239,7 +246,12 @@ if node == "trends":
                             p.log_topic_decision(game, event, "approved", review_note)
                             for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
                                 state.pop(key, None)
-                            approved_event = {**event, "angle": angle.strip()}
+                            approved_event = {k: v for k, v in event.items() if k != "family_angles"}
+                            approved_event["angle"] = angle.strip()
+                            original_evidence = {row["id"]: row for row in event["evidence"]}
+                            for row in event.get("video_brief", {}).get("references", []):
+                                original_evidence.setdefault(row["id"], row)
+                            approved_event["evidence"] = list(original_evidence.values())
                             if language == "zh":
                                 approved_event["angle_zh"] = angle.strip()
                                 approved_event["angle_en"] = event.get("angle_en") or event["angle"]
@@ -252,7 +264,18 @@ if node == "trends":
                             st.rerun()
                         if reject.button(t("Reject candidate"), icon=":material/close:", use_container_width=True, key=f"reject-{game}"):
                             p.log_topic_decision(game, event, "rejected", review_note)
-                            remaining = [item for i, item in enumerate(events) if i != selected]
+                            root = events[selected]
+                            candidates = [root, *root.get("family_angles", [])]
+                            index = chosen if root.get("family_angles") else 0
+                            candidates.pop(index)
+                            remaining = list(events)
+                            if candidates:
+                                updated = {**candidates[0], "recommendation_family": root.get("recommendation_family"),
+                                           "family_angles": candidates[1:]}
+                                remaining[selected] = updated
+                                remaining.sort(key=lambda item: item.get("recommendation_score", 0), reverse=True)
+                            else:
+                                remaining.pop(selected)
                             state["events"] = remaining
                             st.rerun()
         with st.container():

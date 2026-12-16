@@ -270,7 +270,7 @@ def combine(events, posts):
                       distinct_authors=len({(p["source"], p.get("instance"), p["author_id"]) for p in rows if p.get("author_id")}),
                       platform_count=len({p["source"] for p in rows}),
                       language_count=len({p["lang"].split(",")[0] for p in rows if not p["lang"].startswith("und")}),
-                      member_times=[{k:p.get(k) for k in ("source","id","post_id","origin","published","lang","instance","author_id","text","video_title","video_channel_kind","url","likes","reposts","replies","quotes","engagement_percentile","engagement_sample_size")} for p in rows],
+                      member_times=[{k:p.get(k) for k in ("source","id","post_id","origin","published","lang","instance","author_id","text","video_title","video_channel_kind","url","likes","reposts","replies","quotes","engagement_percentile","engagement_sample_size","relative_engagement")} for p in rows],
                       span=(min(p["published"] for p in rows)[:10], max(p["published"] for p in rows)[:10]))
         peak = max((p for p in rows if p.get("engagement_percentile") is not None and
                     any(p.get(k) for k in ("likes","reposts","replies","quotes"))),

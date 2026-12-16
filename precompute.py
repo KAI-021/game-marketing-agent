@@ -6,7 +6,7 @@ from time import perf_counter
 
 import pipeline as p
 
-REVISION = "editorial-selection-v34"
+REVISION = "editorial-selection-v35"
 
 
 def signature(game, window, posts):
@@ -45,7 +45,7 @@ if __name__ == "__main__":
             result = prepare(signature(game, "1 month", posts), posts)
             # Export public editorial evidence only, without internal author identifiers.
             payload = json.loads(json.dumps(result))
-            for event in payload["events"]:
+            for event in (topic for root in payload["events"] for topic in (root, *root.get("family_angles", []))):
                 for item in event.get("member_times", []):
                     item.pop("text", None)
                 for item in event.get("member_times", []) + event.get("evidence", []):

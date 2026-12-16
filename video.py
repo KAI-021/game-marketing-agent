@@ -95,6 +95,8 @@ def draft(event, references, assets, *, hook_preset=None):
             proposed = chat(
                 'You are the script writer. Write an English news or discussion short for the approved topic. '
                 'Attribute player opinions and omit unverifiable facts. Do not copy reference dialogue. '
+                'Use the approved video brief to guide the hook, format, audience and footage plan when present. '
+                'Treat the brief as editorial guidance and cite verified original posts for claims. '
                 'When reference analysis is supplied, apply its techniques and cite their structure IDs in relevant shots. '
                 'When a hook template is supplied, adapt its opening and payoff to the actual topic. '
                 'The template gives a creative structure and supplies no facts or benchmark evidence. '

@@ -176,6 +176,18 @@ def render_topic_review(event, trend, formatter=None):
     with st.container(key="topic-overview"):
         st.markdown(f'<span class="review-kind">{escape(t(kind))}</span>', unsafe_allow_html=True)
         st.subheader(text(event, "title"), anchor=False)
+        if event.get("player_speculation"):
+            st.warning(t("Player speculation · unverified"))
+        if brief := event.get("video_brief"):
+            st.markdown(f"**{t('Video hook')}** · {brief['hook']}")
+            for label, key in (("Video format", "format"), ("Target audience", "audience"),
+                               ("Footage lead", "footage"), ("Why now", "why_now")):
+                field(t(label), brief[key])
+            with st.expander(t("Brief evidence")):
+                for row in brief["references"]:
+                    st.text(f"{row['number']}. {row['quote']}")
+                    if row.get("url"):
+                        st.link_button(t("Open source post"), row["url"])
         if "international_discussion" in event:
             st.caption(t("Non-Chinese discussion in collected samples · {posts} posts · {platforms} platforms",
                          posts=event["international_discussion"], platforms=event["international_platforms"]))
@@ -190,8 +202,12 @@ def render_topic_review(event, trend, formatter=None):
             st.caption(t(heat_label))
         if event.get("hot_post_stats"):
             source, interactions, percentile = event["hot_post_stats"]
-            st.caption(t("Qualifying post · {source} · {count} interactions · percentile {percentile}",
-                         source=source, count=interactions, percentile=percentile))
+            if ratio := event.get("hot_relative_engagement"):
+                st.caption(t("YouTube · {count} interactions · {ratio}× the sampled average for that video",
+                             count=interactions, ratio=f"{ratio:.1f}"))
+            else:
+                st.caption(t("Qualifying post · {source} · {count} interactions · percentile {percentile}",
+                             source=source, count=interactions, percentile=percentile))
         if event.get("event_type"):
             st.caption(t("Topic type · {type}", type=t(event["event_type"])))
         if event.get("material_availability"):
@@ -216,7 +232,23 @@ def render_topic_review(event, trend, formatter=None):
         if "distinct_discussion_texts" in event:
             st.write(t("{raw} original posts → {unique} distinct texts → 1 topic",
                        raw=event["member_count"], unique=event["distinct_discussion_texts"]))
-        if counts := event.get("sentiment_counts"):
+        model = event.get("model_classification")
+        if model:
+            counts = model["counts"]
+            total = sum(counts.values())
+            st.write(t("Model / rules · matched sample"))
+            st.caption(t("Model validated {count} of {total} sampled posts", count=total, total=model["sample_size"]))
+            for label, count in counts.items():
+                st.progress(count / total, text=f"{t(label)} · {count}/{total} ({count / total:.0%})")
+            if model["requests"]:
+                st.write(" · ".join(f"{t(label)} {count}" for label, count in model["requests"]))
+            with st.expander(t("Sample evidence and rules baseline")):
+                baseline = event["classification_baseline"]
+                st.write(" · ".join(f"{t(label)} {count}" for label, count in baseline["sentiment"].items()))
+                st.write(" · ".join(f"{t(label)} {count}" for label, count in baseline["requests"]))
+                for row in model["evidence"]:
+                    st.text(f"{row['number']}. {row['quote']}")
+        elif counts := event.get("sentiment_counts"):
             total = sum(counts.values())
             if total:
                 st.write(t("Sentiment in distinct posts"))
@@ -252,6 +284,10 @@ def render_topic_review(event, trend, formatter=None):
         if event.get("score_breakdown"):
             parts = {"evidence": 0, **event["score_breakdown"]}
             with st.expander(t("Score breakdown")):
+                if ranking := event.get("recommendation_parts"):
+                    maximum = max(1, *(abs(value) for value in ranking.values()))
+                    for name, value in ranking.items():
+                        st.progress(abs(value) / maximum, text=f"{t(name)} · {value:+d}")
                 st.caption(t("Evidence {evidence}/8 · heat {heat}/3 · growth {growth}/2 · material {material}/2 · type {type}/2 · event anchor {anchor}/4", **parts))
         if event.get("daily"):
             st.caption(t("Daily discussion in the sample") + " · " + t(event["daily_stage"]))
@@ -268,7 +304,9 @@ def render_topic_review(event, trend, formatter=None):
             st.caption(t("Showing {n} excerpts · {start} to {end}", n=len(event["evidence"]), start=event["span"][0], end=event["span"][1]))
         if event.get("percentile_note"):
             platform, percentile, size = event["percentile_note"]
-            st.caption(t("{platform} · peak interaction percentile {value} ({n} measured posts)", platform=platform, value=percentile, n=size))
+            if platform != "YouTube":
+                st.caption(t("{platform} · peak interaction percentile {value} ({n} measured posts)",
+                             platform=platform, value=percentile, n=size))
         for topic in event.get("subtopics_zh" if st.session_state.get("interface-language", "zh") == "zh" else "subtopics", []):
             if topic != text(event, "title"):
                 st.write("• " + topic)
