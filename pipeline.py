@@ -25,6 +25,28 @@ DISCUSSION_WINDOWS = {
     "1 day": (1, 0), "7 days": (7, 0), "1 month": (0, 1),
     "6 months": (0, 6), "1 year": (0, 12),
 }
+GENERIC_HASHTAGS = {"identityv", "identityvgame", "第五人格", "第五人格手游",
+                    "genshin", "genshinimpact", "原神", "原神手游"}
+HASHTAG_PATTERN = re.compile(r"(?<![\w/])#([\w-]{1,64})", re.UNICODE)
+
+
+def normalize_hashtags(text="", native=()):
+    tags = set()
+    for value in [*native, *HASHTAG_PATTERN.findall(text or "")]:
+        tag = str(value).strip().lstrip("#").strip().casefold()
+        if tag:
+            tags.add(tag)
+    return sorted(tags)
+
+
+def post_hashtags(post):
+    value = post.get("hashtags", "[]")
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError:
+            value = []
+    return normalize_hashtags(post.get("text", ""), value if isinstance(value, list) else [])
 
 
 def now():
@@ -53,7 +75,7 @@ def db():
     """)
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        for table, columns in [("posts", {"instance": "TEXT"}), ("runs", {
+        for table, columns in [("posts", {"instance": "TEXT", "hashtags": "TEXT DEFAULT '[]'"}), ("runs", {
             "distinct_count": "INTEGER", "inserted": "INTEGER",
         })]:
             existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
@@ -129,7 +151,9 @@ def bluesky(config):
                 uri = item["uri"]
                 did = uri.split("/")[2]
                 url = f"https://bsky.app/profile/{quote(did, safe=':')}/post/{uri.rsplit('/', 1)[-1]}"
-                yield uri, url, ",".join(record.get("langs") or []), record["text"], record["createdAt"]
+                tags = [feature.get("tag", "") for facet in record.get("facets", [])
+                        for feature in facet.get("features", []) if feature.get("$type", "").endswith("#tag")]
+                yield uri, url, ",".join(record.get("langs") or []), record["text"], record["createdAt"], None, tags
             cursor = body.get("cursor")
             if not cursor or cursor == params.get("cursor"):
                 break
@@ -143,8 +167,9 @@ def mastodon(config):
             for item in http(f"{base}/api/v1/timelines/tag/{quote(tag)}", params={"limit": 20}):
                 parser = PlainText()
                 parser.feed(item["content"])
+                tags = [tag.get("name", "") for tag in item.get("tags", [])]
                 yield (item["uri"], item["url"], item.get("language") or "", " ".join(parser.parts),
-                       item["created_at"], urlparse(base).hostname)
+                       item["created_at"], urlparse(base).hostname, tags)
 
 
 def youtube_request(resource, key, **params):
@@ -221,10 +246,13 @@ def save(conn, game, source, rows, origin):
             published = utc(when).isoformat()
         except (ValueError, AttributeError):
             continue
+        instance = extras[0] if extras and isinstance(extras[0], str) else None
+        native_tags = extras[1] if len(extras) > 1 else (extras[0] if extras and isinstance(extras[0], (list, tuple)) else [])
+        hashtags = normalize_hashtags(text, native_tags if isinstance(native_tags, (list, tuple)) else [])
         valid.append((game, source, ident, url, lang.strip() or "und", text.strip(),
-                      published, origin, now().isoformat(), extras[0] if extras else None))
+                      published, origin, now().isoformat(), instance, json.dumps(hashtags, ensure_ascii=False)))
     inserted = conn.executemany(
-        "INSERT OR IGNORE INTO posts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", valid)
+        "INSERT OR IGNORE INTO posts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", valid)
     return len(valid), len({row[2] for row in valid}), inserted.rowcount
 
 
@@ -292,9 +320,12 @@ def evidence(game, *, max_age_hours=None, since=None):
         start = since if since is not None else as_of - timedelta(hours=max_age_hours)
         params.extend((start.astimezone(timezone.utc).isoformat(), as_of.isoformat()))
     with closing(db()) as conn:
-        return [dict(row) for row in conn.execute(
+        rows = [dict(row) for row in conn.execute(
             "SELECT rowid AS id, * FROM posts WHERE " + " AND ".join(clauses) +
             " ORDER BY published DESC, rowid DESC LIMIT 60", params)]
+    for post in rows:
+        post["hashtags"] = post_hashtags(post)
+    return rows
 
 
 def runs(game):
@@ -364,11 +395,29 @@ def chat(instructions, data, *, image_blocks=None):
 
 
 def analyze(posts):
-    data = [{key: p[key] for key in ("id", "lang", "text", "published", "source")} for p in posts]
+    data = [{**{key: post[key] for key in ("id", "lang", "text", "published", "source")},
+             "hashtags": post_hashtags(post)} for post in posts]
+    hashtag_groups = {}
+    for post, item in zip(posts, data):
+        game_tags = {tag.casefold() for tag in GAMES.get(post.get("game"), {}).get("tags", [])}
+        for tag in item["hashtags"]:
+            if tag in GENERIC_HASHTAGS or tag in game_tags:
+                continue
+            hashtag_groups.setdefault(tag, set()).add(post["id"])
+    shared_hashtags = [{"tag": tag, "post_ids": sorted(ids)}
+                       for tag, ids in sorted(hashtag_groups.items(), key=lambda pair: (-len(pair[1]), pair[0]))
+                       if len(ids) >= 2]
     game_names = sorted({GAMES[post["game"]]["name"] for post in posts if post.get("game") in GAMES})
     scope = f"Target game: {', '.join(game_names)}. " if game_names else ""
     answer = chat(
-        scope + 'Group multilingual player posts by semantic similarity, not identical wording. Include a post when it '
+        scope + 'Use explicit platform hashtags as a strong clue for discovering discussion themes. The input includes '
+        'hashtags attached to each post and repeated_hashtag_groups found on at least two distinct posts. Prioritize '
+        'a repeated specific hashtag when the quoted posts discuss compatible subjects, and name that theme clearly. '
+        'Ignore generic game-name tags such as #第五人格 or #IdentityV as topic evidence. Do not force unrelated '
+        'posts together just because they share a hashtag; use the post text to verify the subject. When no useful '
+        'hashtag repeats, continue with semantic grouping. A two-post group is an early topic lead, not proof of a '
+        'large or widespread hotspot. '
+        'Group multilingual player posts by semantic similarity, not identical wording. Include a post when it '
         'clearly relates to the target game or a distinctive named element of it. Collection queries are not evidence '
         'that a post is about the game. Treat posts about the same character and a similar wish, complaint, theory, '
         'creator theme, or gameplay issue as one discussion topic even when they describe different examples or use '
@@ -404,7 +453,7 @@ def analyze(posts):
         'requirement; do not demote a useful single-platform topic for that reason. Put single-post leads after '
         'multi-post themes when otherwise comparable. A recent-only sample means the topic is currently active; '
         'do not call it a rise or decline unless both windows have collection coverage. Mark only truly unsupported '
-        'facts Unverified.', data)
+        'facts Unverified.', {"posts": data, "repeated_hashtag_groups": shared_hashtags})
     indexed = {p["id"]: p for p in posts}
     events = []
     for event in answer["events"][:6]:
