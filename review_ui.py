@@ -209,6 +209,19 @@ def render_topic_review(event, trend, formatter=None):
         if "distinct_discussion_texts" in event:
             st.write(t("{raw} original posts → {unique} distinct texts → 1 topic",
                        raw=event["member_count"], unique=event["distinct_discussion_texts"]))
+        if counts := event.get("sentiment_counts"):
+            total = sum(counts.values())
+            if total:
+                st.write(t("Sentiment in distinct posts"))
+                for label, count in counts.items():
+                    st.progress(count / total, text=f"{t(label)} · {count}/{total} ({count / total:.0%})")
+                st.caption(t("Rule-based estimates. Mixed and unrecognized wording falls under neutral or unclear."))
+                st.write(t("Top requests"))
+                requests = event.get("top_requests", [])
+                if requests:
+                    st.write(" · ".join(f"{t(label)} {count}" for label, count in requests))
+                else:
+                    st.caption(t("No explicit request matched the rules."))
         mentions = {}
         for number, post in enumerate(event.get("evidence", []), 1):
             excerpt = str(post.get("quote") or post.get("text") or "").strip()

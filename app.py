@@ -170,16 +170,22 @@ if node == "trends":
                 indices = [i for i, item in enumerate(events) if p.selection_group(item) == group]
                 parents = {events[i].get("title_zh") or events[i]["title"]: i for i in indices
                            if not events[i].get("subtopic_of")}
-                indices.sort(key=lambda i: (parents.get(events[i].get("subtopic_of"), i),
-                                            bool(events[i].get("subtopic_of")), i))
+                if group != "Recommended":
+                    indices.sort(key=lambda i: (parents.get(events[i].get("subtopic_of"), i),
+                                                bool(events[i].get("subtopic_of")), i))
                 if group == "Recommended":
                     indices = indices[:8]
                 selected = st.session_state.get(active_key)
                 if selected not in indices:
                     selected = indices[0] if indices else None
+                family_containers = {}
                 for position, i in enumerate(indices, 1):
                     item = events[i]
-                    with st.container(border=True):
+                    family = item.get("recommendation_family") if group == "Recommended" else None
+                    if family and family not in family_containers:
+                        family_containers[family] = st.expander(t(family), expanded=True)
+                    parent = family_containers[family] if family else st
+                    with parent.container(border=True):
                         if item.get("subtopic_of"):
                             st.caption(t("Part of {title}", title=item["subtopic_of"]))
                         label = localized_event_title(item)
@@ -196,7 +202,7 @@ if node == "trends":
                         st.caption(t("{posts} posts · {platforms} platforms", posts=item.get("member_count", len(item["evidence"])),
                                      platforms=item.get("platform_count", 0)))
                         if "rank_score" in item:
-                            st.caption(t("Editorial reference score {score}", score=item["rank_score"]))
+                            st.caption(t("Recommendation score {score}", score=item.get("recommendation_score", item["rank_score"])))
                 if group == "Recommended":
                     for position in range(len(indices) + 1, 9):
                         with st.container(border=True):

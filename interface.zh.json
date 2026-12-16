@@ -446,5 +446,19 @@
   "Community insight": "社区洞察",
   "Showing {shown} of {total} candidates: {main} recommended, {weak} weak signals, {insight} community insights.": "共 {total} 个候选，展示 {shown} 个选题，其中推荐 {main} 个、待观察选题 {weak} 个、社区洞察 {insight} 个。",
   "Body evidence: {direct} posts. Additional comments linked only by video title: {context}.": "正文证据 {direct} 条，另有 {context} 条评论仅通过视频标题关联。",
-  "Use fan discussion for audience insight. Use cleared material for the video.": "本题可用于了解玩家兴趣。制作视频时请使用已获授权的素材。"
+  "Use fan discussion for audience insight. Use cleared material for the video.": "本题可用于了解玩家兴趣。制作视频时请使用已获授权的素材。",
+  "Genshin 7.3": "原神 7.3 版本家族",
+  "Recommendation score {score}": "推荐排序分 {score}",
+  "Sentiment in distinct posts": "去重正文的情绪占比",
+  "Positive": "正向",
+  "Negative": "负向",
+  "Neutral or unclear": "中性或无法判断",
+  "Rule-based estimates. Mixed and unrecognized wording falls under neutral or unclear.": "规则估算。正负信号并存或无法识别的正文计入第三类。",
+  "Top requests": "Top 诉求",
+  "No explicit request matched the rules.": "本组规则未识别到明确诉求。",
+  "Pull and budget questions": "抽卡与原石预算",
+  "Build and team advice": "配装与配队建议",
+  "Balance changes": "平衡调整",
+  "Technical fixes": "技术问题修复",
+  "Access and rewards": "活动参与与奖励领取"
 }

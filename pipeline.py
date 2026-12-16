@@ -724,6 +724,30 @@ def selection_group(event):
     return "Recommended"
 
 
+SENTIMENT_CUES = {
+    "Positive": r"喜欢|好听|太棒|期待|うれしい|嬉しい|楽しみ|最高|\b(?:love|amazing|beautiful|excited|great)\b",
+    "Negative": r"失望|不满|太难|担心|闪退|残念|最悪|\b(?:hate|disappointed|frustrating|worried|broken|crash)\b",
+}
+REQUEST_CUES = {
+    "Pull and budget questions": r"抽谁|原石.{0,8}(?:预算|不够)|who (?:should i|to) pull|pull budget",
+    "Build and team advice": r"怎么配队|求配队|求配装|best weapon|team comp|support build|おすすめ編成",
+    "Balance changes": r"希望.{0,12}(?:加强|削弱)|needs? (?:a )?buff|buff please|強化希望",
+    "Technical fixes": r"闪退|掉帧|无法登录|frame drops?|login error|fix.{0,12}(?:bug|crash)",
+    "Access and rewards": r"怎么领取|奖励怎么领|how (?:do i|to) (?:claim|redeem)|報酬.{0,6}受け取",
+}
+
+
+def discussion_breakdown(posts):
+    sentiment = Counter({"Positive": 0, "Negative": 0, "Neutral or unclear": 0})
+    requests = Counter()
+    for post in posts:
+        body = post.get("text") or ""
+        labels = [label for label, pattern in SENTIMENT_CUES.items() if re.search(pattern, body, re.I)]
+        sentiment[labels[0] if len(labels) == 1 else "Neutral or unclear"] += 1
+        requests.update(label for label, pattern in REQUEST_CUES.items() if re.search(pattern, body, re.I))
+    return dict(sentiment), requests.most_common(3)
+
+
 def annotate_event(event):
     distinct_texts = set()
     discussion_accounts = set()
@@ -740,6 +764,7 @@ def annotate_event(event):
         if post.get("author_id"):
             discussion_accounts.add((post["source"], post.get("instance"), post["author_id"]))
     event["has_measured_engagement"] = any((engagement_score(post) or 0) > 0 for post in independent_posts)
+    event["sentiment_counts"], event["top_requests"] = discussion_breakdown(independent_posts)
     event["distinct_discussion_texts"] = len(distinct_texts)
     event["distinct_discussion_accounts"] = len(discussion_accounts)
     if any(post.get("game") == "genshin" for post in event["evidence"]):
@@ -1372,16 +1397,18 @@ def analyze(posts, timings=None):
     if full_window[0]["game"] == "genshin":
         value = {"decision": 4, "story": 4, "gameplay": 4, "collaboration": 3,
                  "music": 2, "balance": 2, "relationship": 1, "other": 1, "overview": 0, "utility": 0}
-        editorial.sort(key=lambda event: (
-            event["distinct_discussion_accounts"] >= 2,
-            value[genshin_editorial_lane(event)] * 2 + event["material_score"]
-            + min(3, event.get("international_discussion", 0).bit_length())
-            + min(2, event.get("international_platforms", 0))
-            + int(event["daily_stage"] == "Rising in sample")
-            + int(event["hot_post_qualified"]) - 3 * int(bool(event.get("story_preview"))),
-        ), reverse=True)
+        for event in editorial:
+            basis = event["rank_score"]
+            event["recommendation_score"] = (
+                basis + value[genshin_editorial_lane(event)] * 2
+                + min(3, event.get("international_discussion", 0).bit_length())
+                + min(2, event.get("international_platforms", 0))
+                - 3 * int(bool(event.get("story_preview")))
+            )
+        editorial.sort(key=lambda event: event["recommendation_score"], reverse=True)
         shortlist = genshin_editorial_shortlist(editorial)
     else:
+        editorial.sort(key=lambda event: event["rank_score"], reverse=True)
         shortlist = editorial[:8]
     shortlist += [event for event in ranked if event["selection_group"] == "Community insight"][:2]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
@@ -1403,6 +1430,10 @@ def analyze(posts, timings=None):
             event[field] = canonical_names(full_window[0]["game"], event.get(field, ""))
         event["subtopics_zh"] = [canonical_names(full_window[0]["game"], t) for t in event.get("subtopics_zh", [])]
     if full_window[0]["game"] == "genshin":
+        for event in shortlist:
+            title = event["title_zh"]
+            if re.search(r"(?<![0-9.])7\.3(?![0-9.])|达妮卡|安娜丝塔夏", title) and not re.search(r"(?<![0-9.])7\.4(?![0-9.])", title):
+                event["recommendation_family"] = "Genshin 7.3"
         polish_genshin_headlines(shortlist)
     timings["Review and ranking"] = time.perf_counter() - started
     return shortlist
