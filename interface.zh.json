@@ -268,6 +268,7 @@
   "Asset": "素材",
   "Source start (s)": "素材起点（秒）",
   "Evidence (s)": "证据时间点（秒）",
+  "Runtime version · {version}": "线上运行版本 · {version}",
   "Machine translation": "机器翻译",
   "Observation": "画面观察",
   "Stage": "步骤",

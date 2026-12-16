@@ -306,6 +306,7 @@ if node == "trends":
     with health_tab:
         with st.container(key="data-health"):
             st.subheader(t("Data health"), anchor=False)
+            st.caption(t("Runtime version · {version}", version=HOT_TOPIC_REVISION))
             automatic_sources = {post["source"] for post in posts if post["origin"] == "automatic"}
             language_names = {"ja": "Japanese", "en": "English", "zh": "Chinese", "zh-cn": "Chinese",
                               "zh-tw": "Chinese", "zh-hans": "Chinese", "zh-hant": "Chinese"}

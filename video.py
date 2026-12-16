@@ -31,7 +31,8 @@ def checked_storyboard(result, evidence_ids, reference_ids):
         if not isinstance(cited, list) or not cited or any(
                 type(ident) is not int or ident not in evidence_ids for ident in cited):
             raise ValueError(f"Shot {index} cites missing or unknown evidence")
-        linked = scene.get("structure_ids", [])
+        # An original draft cannot cite a benchmark when no clip was supplied.
+        linked = scene.get("structure_ids", []) if reference_ids else []
         if not isinstance(linked, list) or any(
                 not isinstance(ident, str) or ident not in reference_ids for ident in linked):
             raise ValueError(f"Shot {index} cites an unknown reference structure")
@@ -107,12 +108,14 @@ def draft(event, references, assets, *, hook_preset=None):
                 'Specify what to shoot or find, the visible action or framing, and what each shot should achieve. '
                 'Never synthesize game footage, characters or official logos. '
                 'Return JSON {"title":"","scenes":[{"seconds":8,"narration":"","subtitle":"","visual":"",'
-                '"purpose":"","card_title":"","evidence_ids":[1],"structure_ids":["R1"]}]}. '
+                '"purpose":"","card_title":"","evidence_ids":[1],"structure_ids":[]}]}. '
                 'Use four to seven shots totaling 30 to 60 seconds, each lasting at least 3 seconds. '
                 'Open with a hook in the first three seconds, keep captions brief, and keep card titles under seven words. '
                 'Give each shot one continuous visual from a single source, with any montage split into separate shots. '
                 'Cite at least one supplied evidence ID per shot. Include a structure ID where a technique informed a shot. '
-                'Use an empty structure ID list when no technique applies. Address all blocker feedback on a revision.',
+                'If references is empty, structure_ids must be [] in every shot. '
+                'Otherwise use only the IDs listed in references, and leave a list empty when no technique applies. '
+                'Address all blocker feedback on a revision.',
                 {**context, "previous_draft": previous, "revision_feedback": feedback})
             proposed = checked_storyboard(proposed, evidence_ids, reference_ids)
         except ValueError as exc:
