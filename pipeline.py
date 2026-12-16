@@ -27,6 +27,14 @@ DISCUSSION_WINDOWS = {
 }
 GENERIC_HASHTAGS = {"identityv", "identityvgame", "第五人格", "第五人格手游",
                     "genshin", "genshinimpact", "原神", "原神手游"}
+# Fan-made art and artist-network tags help identify community content, but do
+# not qualify as promotional hot topics on their own.
+FANWORK_HASHTAGS = {
+    "fanart", "fanarts", "fanfiction", "fanfic", "artmoots", "characterart",
+    "conceptart", "traditionalart", "lineart", "oc", "originalcharacter",
+    "二次創作", "二次创作", "ファンアート", "イラスト", "絵描きさんと繋がりたい",
+}
+MIN_HOT_POST_ENGAGEMENT = 50
 HASHTAG_PATTERN = re.compile(r"(?<![\w/])#([\w-]{1,64})", re.UNICODE)
 
 
@@ -514,15 +522,16 @@ def analyze(posts):
         'unless the captured evidence shows unusually strong discussion around a concrete game content beat. '
         'Treat official announcements and promotional posts as important event discovery evidence, but label them '
         'as official/promotional sources and do not present them as organic player response. For an organic hot-topic '
-        'recommendation, require a cited post in the top 20 percent of the analyzed discussion window for that '
-        'platform by observed engagement, with a nonzero score. Three weakly engaged posts do not make a hot post. '
+        'recommendation, require a cited post in the top 10 percent of the analyzed discussion window for that '
+        'platform by observed engagement, with at least 50 observed interactions. A high relative rank in a quiet sample is not enough. '
+        'Exclude fan art, fanfiction, artist networking, and other fan-made works from promotional hotspot recommendations. '
+        'Three weakly engaged posts do not make a hot post. '
         'Do not pad the list with unrelated single-post leads. A one-post item may qualify only when its observed '
         'engagement is unusually high within that platform sample, and must be presented as one high-engagement post, '
         'not broad player consensus. '
         'Use supplied likes, reposts, replies, quotes, engagement_score, and per-source percentile computed over the '
         'full filtered discussion window before the model input cap as observed interaction signals. Prioritize posts '
-        'in the top 20 percent of that full-window platform sample when their score is above '
-        'zero. Do not compare raw totals between different platforms. If metrics are missing, do not infer them from '
+        'in the top 10 percent of that full-window platform sample when their score is at least 50. Do not compare raw totals between different platforms. If metrics are missing, do not infer them from '
         'post count. Never call a topic viral or claim reach; say "high engagement in this sample" only when metrics '
         'support it. Rank measured engagement first, then recency and concrete topic specificity. '
         'For Chinese output, use idiomatic mainland-Chinese game/community wording. Preserve all proper nouns in their '
@@ -612,6 +621,13 @@ def analyze(posts):
             elif heat_label not in {"Hot discussion", "Early lead", "Not a hot topic"}:
                 heat_label = "Hot discussion"
             evidence_posts = list(checked.values())
+            fanwork_posts = 0
+            for post in evidence_posts:
+                tags = set(post_hashtags(post))
+                artist_tags = {"art", "artist", "artmoots", "fanart", "traditionalart", "conceptart", "lineart"}
+                if tags & FANWORK_HASHTAGS or len(tags & artist_tags) >= 2:
+                    fanwork_posts += 1
+            fanwork_dominated = bool(evidence_posts) and fanwork_posts / len(evidence_posts) >= .5
             percentiles = []
             qualified_metrics = []
             for post in evidence_posts:
@@ -623,14 +639,14 @@ def analyze(posts):
                 if score is not None and percentile is not None:
                     percentiles.append(percentile)
                     sample_size = post.get("engagement_sample_size", source_metric_counts.get(post["source"], 0))
-                    if score > 0 and percentile >= .8 and sample_size >= 5:
+                    if score >= MIN_HOT_POST_ENGAGEMENT and percentile >= .9 and sample_size >= 5:
                         qualified_metrics.append((score, percentile))
             high_engagement = bool(qualified_metrics)
             best_percentile = max((percentile for _, percentile in qualified_metrics), default=0)
             marketing_fit = event.get("marketing_fit", "medium")
             if marketing_fit not in {"high", "medium", "low"}:
                 marketing_fit = "medium"
-            if marketing_fit == "low" or not high_engagement:
+            if marketing_fit == "low" or not high_engagement or fanwork_dominated:
                 continue
             if high_engagement:
                 heat_label = "High engagement in sample"
