@@ -8,6 +8,8 @@ from urllib.parse import urlparse
 
 import streamlit as st
 
+from review_ui import install_styles, render_topic_review
+
 import pipeline as p
 from agent_board import AGENTS, workflow_graph
 from asset_catalog import read_catalog
@@ -75,6 +77,8 @@ def localized_event_field(event, field):
 def localized_event_title(event):
     return localized_event_field(event, "title")
 
+
+install_styles()
 
 if node == "trends":
     with st.container(key="trend-controls"):
@@ -161,7 +165,7 @@ if node == "trends":
             st.write(t("The rules baseline produced {total} groups and merged {merged} groups.",
                        total=len(groups), merged=sum(len(group) > 1 for group in groups)))
             st.json([group for group in groups if len(group) > 1])
-        if st.button(t("Analyze and suggest topics"), key=f"analyze-{game}"):
+        if st.button(t("Analyze and suggest topics"), type="primary", icon=":material/auto_awesome:", key=f"analyze-{game}"):
             try:
                 with st.spinner(t("Grouping posts and checking exact quotes")):
                     state["events"] = step(state, "Trend analysis agent", lambda: p.analyze(posts))
@@ -189,7 +193,8 @@ if node == "trends":
         st.info(t("Collect or import discussion to analyze topics."))
     events = state.get("events", []) if state.get("event_window") == age else []
     if events:
-        st.caption(t("Candidate ordering rubric"))
+        with st.expander(t("How candidates are ordered")):
+            st.caption(t("Candidate ordering rubric"))
         options = {
             f"{i + 1} · {localized_event_title(candidate)}": i
             for i, candidate in enumerate(events)
@@ -199,47 +204,30 @@ if node == "trends":
         event = events[selected]
         kind = {"event": "Possible shared event", "topic": "Discussion theme", "single": "Single-post lead"}.get(
             event.get("kind"), "Manual candidate")
-        st.caption(t(kind))
         trend = p.trend_windows(event, history)
-        request_type = event.get("request_type")
-        if request_type not in {"explicit", "inferred", "none"}:
-            request_type = "none" if event["demand"].strip().casefold() in {"unverified", "not verified"} else "explicit"
-        request_label = {"explicit": "Player request", "inferred": "Possible player preference",
-                         "none": "Discussion focus"}[request_type]
-        st.markdown(f"**{t(request_label)}** {localized_event_field(event, 'demand')}  \n"
-                    f"**{t('Sentiment')}** {localized_event_field(event, 'sentiment')}  \n"
-                    f"**{t('Angle')}** {localized_event_field(event, 'angle')}  \n"
-                    f"**{t('Lifecycle')}** {t(trend['status'])}")
-        st.caption(t("Previous 24h: {previous} · Latest 24h: {latest}. {reason}",
-                     previous=trend["previous_24h"], latest=trend["latest_24h"], reason=t(trend["reason"])))
-        if event.get("method") == "manual":
-            st.caption(t("This manual candidate uses the selected source posts."))
-        else:
-            st.caption(t("Exact quotes were checked. Review whether the sources support the grouping and interpretation."))
-        for post in event["evidence"]:
-            st.link_button(t("Original post · {source}", source=post["source"]), post["url"])
-            st.text(post["quote"])
-        language = st.session_state.get("interface-language", "zh")
-        angle = st.text_input(t("Edit the proposed angle"), value=localized_event_field(event, "angle"),
-                              key=f"angle-{game}-{language}-{sha(event['title'].encode())[:10]}")
-        approve, reject = st.columns(2)
-        if approve.button(t("Approve and open Script Writer"), key=f"choose-{game}", disabled=not angle.strip()):
-            for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
-                state.pop(key, None)
-            approved_event = {**event, "angle": angle.strip()}
-            if language == "zh":
-                approved_event["angle_zh"] = angle.strip()
-                approved_event["angle_en"] = event.get("angle_en") or event["angle"]
-            else:
-                approved_event["angle_en"] = angle.strip()
-                approved_event["angle_zh"] = event.get("angle_zh") or event["angle"]
-            state.update(events=events, event_window=age, topic=approved_event)
-            st.session_state["workflow_node"] = "writer"
-            st.rerun()
-        if reject.button(t("Reject candidate"), key=f"reject-{game}"):
-            remaining = [item for i, item in enumerate(events) if i != selected]
-            state["events"] = remaining
-            st.rerun()
+        render_topic_review(event, trend, formatter=localized_event_field)
+        with st.container(key="topic-decision"):
+            language = st.session_state.get("interface-language", "zh")
+            angle = st.text_area(t("Edit the proposed angle"), height=110, value=localized_event_field(event, "angle"),
+                                  key=f"angle-{game}-{language}-{sha(event['title'].encode())[:10]}")
+            approve, reject = st.columns([3, 1], gap="small")
+            if approve.button(t("Approve and open Script Writer"), type="primary", icon=":material/arrow_forward:", use_container_width=True, key=f"choose-{game}", disabled=not angle.strip()):
+                for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
+                    state.pop(key, None)
+                approved_event = {**event, "angle": angle.strip()}
+                if language == "zh":
+                    approved_event["angle_zh"] = angle.strip()
+                    approved_event["angle_en"] = event.get("angle_en") or event["angle"]
+                else:
+                    approved_event["angle_en"] = angle.strip()
+                    approved_event["angle_zh"] = event.get("angle_zh") or event["angle"]
+                state.update(events=events, event_window=age, topic=approved_event)
+                st.session_state["workflow_node"] = "writer"
+                st.rerun()
+            if reject.button(t("Reject candidate"), icon=":material/close:", use_container_width=True, key=f"reject-{game}"):
+                remaining = [item for i, item in enumerate(events) if i != selected]
+                state["events"] = remaining
+                st.rerun()
     if state.get("topic"):
         st.success(t("Approved topic · {title}", title=localized_event_title(state["topic"])))
 
@@ -279,7 +267,7 @@ elif node == "hooks":
                 st.warning(t("Use an HTTPS source link for {filename}.", filename=file.name))
                 valid_batch = False
             references_to_analyze.append((file, link))
-    if st.button(t("Analyze hook, pacing, and captions"), key=f"inspect-{game}",
+    if st.button(t("Analyze hook, pacing, and captions"), type="primary", icon=":material/auto_awesome:", key=f"inspect-{game}",
                  disabled=not files or not valid_batch):
         library = state.setdefault("reference_library", {})
         for file, link in references_to_analyze:
@@ -337,7 +325,7 @@ if node == "writer":
         st.caption(t("Opening template · {title}", title=t(preset["title"])))
     elif references:
         st.caption(t("Opening method · Analyzed references"))
-    if st.button(t("Generate storyboard and run checks"), key=f"draft-{game}"):
+    if st.button(t("Generate storyboard and run checks"), type="primary", icon=":material/auto_awesome:", key=f"draft-{game}"):
         try:
             with st.spinner(t("Generating the English storyboard")):
                 draft = step(state, "Writer and script review agents",
@@ -495,7 +483,7 @@ if node == "review":
             "library": {name: library_clips[name]["digest"] for name in selected_names if name in library_clips},
         }, ensure_ascii=True, sort_keys=True).encode())
         if not state.get("before"):
-            if st.button(t("Render rough cut"), key=f"rough-{game}", disabled=not all_approved):
+            if st.button(t("Render rough cut"), type="primary", icon=":material/movie:", key=f"rough-{game}", disabled=not all_approved):
                 try:
                     with st.spinner(t("Generating narration, captions, and rough cut")):
                         rendered = step(state, "Narration, captions, and rough cut",
@@ -511,7 +499,7 @@ if node == "review":
                 st.video(state["rough"])
             current_preview = state.get("preview")
             up_to_date = bool(current_preview and current_preview[0] == signature)
-            if st.button(t("Preview edited cut"), key=f"preview-{game}", disabled=not all_approved or up_to_date):
+            if st.button(t("Preview edited cut"), type="primary", icon=":material/play_arrow:", key=f"preview-{game}", disabled=not all_approved or up_to_date):
                 try:
                     with st.spinner(t("Rendering edited cut")):
                         finished = step(state, "Edited cut",
