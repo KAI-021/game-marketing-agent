@@ -737,6 +737,12 @@ def annotate_event(event):
             discussion_accounts.add((post["source"], post.get("instance"), post["author_id"]))
     event["distinct_discussion_texts"] = len(distinct_texts)
     event["distinct_discussion_accounts"] = len(discussion_accounts)
+    if any(post.get("game") == "genshin" for post in event["evidence"]):
+        overseas = [post for post in independent_posts if
+                    (post.get("lang") or "").lower().split(",")[0].split("-")[0] not in {"", "zh", "und", "other"}
+                    and post["source"] in {"YouTube", "Bluesky", "Mastodon"}]
+        event["international_discussion"] = len(overseas)
+        event["international_platforms"] = len({post["source"] for post in overseas})
     end = now().astimezone(BEIJING).date()
     days = [end - timedelta(days=n) for n in range(30, 0, -1)]
     counts = {}
@@ -851,6 +857,49 @@ def genshin_backup_topics(families, posts, limit):
             limit -= 1
 
 
+def genshin_editorial_lane(event):
+    headline = f"{event.get('title_zh', '')} {event.get('title', '')}"
+    for lane, pattern in (
+        ("collaboration", r"联动|联名|collab"),
+        ("decision", r"原石|抽卡|卡池|祈愿|banner|pull budget|who to pull"),
+        ("gameplay", r"配装|配队|队伍定位|护盾与减抗|实战|build|team comp"),
+        ("story", r"魔神任务|天理决战|主线|archon quest|phanes"),
+        ("relationship", r"同框|配对|角色关系|shipping|character interactions"),
+        ("music", r"配乐|演唱|soundtrack|vocals|polnalyubvi"),
+        ("balance", r"加强|强化|减弱|buff|balance"),
+        ("utility", r"补偿|兑换码|compensation|redeem"),
+        ("overview", r"版本与角色预告|版本总览|角色讨论|version overview|character discussion"),
+    ):
+        if re.search(pattern, headline, re.I):
+            return lane
+    return "other"
+
+
+def genshin_editorial_shortlist(ranked, limit=8):
+    candidates = []
+    for event in ranked:
+        lane = genshin_editorial_lane(event)
+        evidence = {row["id"] for row in event["evidence"]}
+        # Compare actual cited evidence, since broad parent groups can include many angles.
+        candidates.append((event, lane, evidence))
+    selected = []
+    deferred = []
+    for entry in candidates:
+        event, lane, evidence = entry
+        overlap = any(
+            lane == previous_lane and bool(evidence) and
+            len(evidence & previous_evidence) * 2 >= min(len(evidence), len(previous_evidence))
+            for _, previous_lane, previous_evidence in selected + deferred if previous_evidence
+        )
+        if overlap:
+            continue
+        if lane in {"overview", "utility"}:
+            deferred.append(entry)
+        else:
+            selected.append(entry)
+    return [event for event, _, _ in (selected + deferred)[:limit]]
+
+
 def analyze(posts, timings=None):
     timings = timings if timings is not None else {}
     started = time.perf_counter()
@@ -916,12 +965,16 @@ def analyze(posts, timings=None):
         'Before grouping, inspect every original post for concrete topic anchors: named characters, new survivors or '
         'hunters, named events, collaborations, costumes, versions, maps, modes, and official campaign names. Extract '
          'the exact names or distinctive keywords as topic_terms, preserving the original spelling/script. '
-         'Use normalized_character_names to reconcile roles and personal names; cite only original text. Group posts '
+         'Use normalized_character_names to reconcile roles and personal names; cite only original text. '
          'Explicitly look for new modes, playable characters, and concrete discussions about each character’s abilities, '
          'hit detection, cooldowns, matchup counters, balance changes or counterplay. Give distinct interactions '
          'their own editorial topics when the post body supports them. Identify the character and the actual mechanic '
          'in the headline. Distinguish newly introduced features from feedback on existing mechanics. '
-        'across Chinese, English, and Japanese when the named anchor is the same, including known localized names '
+        'For international marketing, prioritize specific viewer questions with a demonstrable video answer: '
+        'banner choices by roster, hands-on builds, a concrete story beat, or a collaboration activation. '
+        'Separate speculation about balance from officially confirmed changes. An official teaser does not '
+        'verify player inferences. Treat redeem codes and compensation as dated service notes. '
+        'Group repeats across Chinese, English, and Japanese when the named anchor is the same, including known localized names '
         'when the posts clearly refer to the same character or event. Keep different named events, characters, and '
         'collaborations separate even when all are discussed as an anniversary, holiday, or update. Do not replace a '
         'specific name with a generic label such as anniversary, Christmas, or new version when the source contains '
@@ -1280,6 +1333,10 @@ def analyze(posts, timings=None):
                               if row.get("lang") and not str(row["lang"]).startswith("und"))
         event["language_summary"] = [(lang, count) for lang, count in lang_counts.most_common(3)] if event["member_count"] >= 10 else []
         event["distribution"] = digest
+        if full_window[0]["game"] == "genshin" and genshin_editorial_lane(event) == "balance":
+            headline = f"{event.get('title_zh', '')} {event.get('title', '')}"
+            if re.search(r"猜测|推测|玩家讨论|加强讨论|rumou?r|speculat|theori", headline, re.I):
+                event["event_type"] = "gameplay_issue"
         annotate_event(event)
     for event in families:
         event["selection_group"] = selection_group(event)
@@ -1293,8 +1350,21 @@ def analyze(posts, timings=None):
         e["daily_stage"] == "Rising in sample",
         e["percentile_note"][1] if e.get("percentile_note") else 0,
         e["rank_score"]), reverse=True)
-    editorial = [event for event in ranked if event["selection_group"] != "Community insight"]
-    shortlist = editorial[:8]
+    editorial = [event for event in ranked if event["selection_group"] == "Recommended"]
+    if full_window[0]["game"] == "genshin":
+        value = {"decision": 4, "story": 4, "gameplay": 4, "collaboration": 3,
+                 "music": 2, "balance": 2, "relationship": 1, "other": 1, "overview": 0, "utility": 0}
+        editorial.sort(key=lambda event: (
+            event["distinct_discussion_accounts"] >= 2,
+            value[genshin_editorial_lane(event)] * 2 + event["material_score"]
+            + min(3, event.get("international_discussion", 0).bit_length())
+            + min(2, event.get("international_platforms", 0))
+            + int(event["daily_stage"] == "Rising in sample")
+            + int(event["hot_post_qualified"]),
+        ), reverse=True)
+        shortlist = genshin_editorial_shortlist(editorial)
+    else:
+        shortlist = editorial[:8]
     shortlist += [event for event in ranked if event["selection_group"] == "Community insight"][:2]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}

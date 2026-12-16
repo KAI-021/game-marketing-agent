@@ -174,6 +174,9 @@ def render_topic_review(event, trend, formatter=None):
     with st.container(key="topic-overview"):
         st.markdown(f'<span class="review-kind">{escape(t(kind))}</span>', unsafe_allow_html=True)
         st.subheader(text(event, "title"), anchor=False)
+        if "international_discussion" in event:
+            st.caption(t("Non-Chinese discussion in collected samples · {posts} posts · {platforms} platforms",
+                         posts=event["international_discussion"], platforms=event["international_platforms"]))
         heat_label = event.get("heat_label")
         if heat_label and heat_label != "Weak signal":
             st.caption(t(heat_label))

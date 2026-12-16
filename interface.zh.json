@@ -97,6 +97,7 @@
   "player_led": "主要由玩家讨论带起",
   "unclear": "触发来源待核实",
   "Topic type · {type}": "选题类型 · {type}",
+  "Non-Chinese discussion in collected samples · {posts} posts · {platforms} platforms": "采样中的非中文讨论 · {posts} 条正文 · {platforms} 个平台",
   "Material lead · {value}": "素材线索 · {value}",
   "Trigger attribution · {value}": "触发归因 · {value}",
   "YouTube evidence means player comments under videos from the configured channels; it is not an official post.": "YouTube 证据是配置频道视频下的玩家评论，不是官方发布内容。",
