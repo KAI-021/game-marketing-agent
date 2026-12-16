@@ -49,11 +49,52 @@
       "胡桃",
       "钟离",
       "原神新版本",
-      "原神联动"
+      "原神联动",
+      "阿纳斯塔西娅",
+      "阿娜丝塔夏",
+      "Anastasya",
+      "达妮卡",
+      "Danika"
     ],
     "youtube_channels": [
       "UCiS882YPwZt1NfaM0gR0D9Q",
       "UCAVR6Q0YgYa8xwz8rdg9Mrg"
+    ],
+    "entity_aliases": {
+      "Anastasya": [
+        "阿纳斯塔西娅",
+        "阿娜丝塔夏",
+        "Anastasya"
+      ],
+      "达妮卡": [
+        "达妮卡",
+        "Danika"
+      ]
+    },
+    "campaign_rules": [
+      {
+        "name": "7.3 版本与角色预告",
+        "edition": "7.3",
+        "entities": [
+          "Anastasya",
+          "达妮卡"
+        ],
+        "contexts": [
+          "预告",
+          "前瞻",
+          "登场",
+          "期待",
+          "抽卡",
+          "trailer",
+          "teaser",
+          "preview",
+          "reveal",
+          "pull",
+          "予告",
+          "ガチャ"
+        ],
+        "version_pattern": "(?<![0-9.])7\\.3(?![0-9.])"
+      }
     ]
   },
   "identityv": {

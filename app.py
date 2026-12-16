@@ -1,3 +1,5 @@
+from time import perf_counter
+import precompute
 import copy
 import hashlib
 import json
@@ -26,7 +28,7 @@ from workflow import shot_brief, step
 
 st.set_page_config(page_title="Game Marketing Agents", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
-HOT_TOPIC_REVISION = "editorial-tiers-v8"
+HOT_TOPIC_REVISION = precompute.REVISION
 
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}
@@ -81,6 +83,17 @@ def localized_event_title(event):
 
 install_styles()
 
+@st.cache_data(ttl=120, max_entries=8, show_spinner=False)
+def read_window(game, age, stamp):
+    started = perf_counter()
+    posts = p.evidence(game, since=p.discussion_start(age))
+    loaded = perf_counter()
+    relevant, excluded = p.filter_relevant_posts(game, posts)
+    key = precompute.signature(game, age, relevant)
+    return posts, relevant, excluded, key, {"Read posts and detect language": loaded-started,
+           "Filter and score posts": perf_counter()-loaded}
+
+
 if node == "trends":
     with st.container(key="trend-controls"):
         filter_column, action_column = st.columns([3, 2], vertical_alignment="bottom")
@@ -91,15 +104,32 @@ if node == "trends":
                                       format_func=window_labels.__getitem__, key=f"freshness-{game}")
         st.caption(t("Bluesky collects newest and top-ranked keyword results with available likes, reposts, and replies. Mastodon records available interactions for configured hashtags."))
         with action_column, st.container(key="collect-action"):
-            collect_now = st.button(t("Collect public discussion"), key=f"collect-{game}", type="primary")
+            prepared_available = (p.ROOT / "prepared" / (game + ".json")).exists()
+            if prepared_available and age == "1 month":
+                if st.button(t("Read latest snapshot"), key=f"read-{game}", type="primary"):
+                    state.pop("analysis_signature", None)
+                collect_now = False
+            else:
+                collect_now = st.button(t("Collect public discussion"), key=f"collect-{game}", type="primary")
     result = []
     if collect_now:
         with st.spinner(t("Collecting public discussion")):
             result = p.collect(game)
     state["discussion_window"] = age
     window = p.discussion_start(age)
-    posts, history = p.evidence(game, since=window), p.runs(game)
-    analysis_posts, excluded_posts = p.filter_relevant_posts(game, posts)
+    history = p.runs(game)
+    stamp = (history[0]["time"] if history else "", state.get("manual_stamp", 0))
+    posts, analysis_posts, excluded_posts, cache_key, timings = read_window(game, age, stamp)
+    if state.get("analysis_signature") != cache_key:
+        saved = precompute.cached(cache_key)
+        snapshot = p.ROOT / "prepared" / (game + ".json")
+        if saved is None and age == "1 month" and snapshot.exists():
+            saved = json.loads(snapshot.read_text(encoding="utf8"))
+        state.update(analysis_signature=cache_key, events=(saved or {}).get("events", []),
+                     analysis_time=(saved or {}).get("time"), phase_times=(saved or {}).get("timings", {}),
+                     event_window=age, event_revision=HOT_TOPIC_REVISION)
+    if state.get("analysis_time"):
+        st.caption(t("Analysis snapshot · {time}", time=state["analysis_time"]))
     coverage = p.evidence_coverage(game, window)
     counts = Counter(str(post["lang"]).split(",", 1)[0].split("-", 1)[0].lower()
                      for post in posts if post.get("lang") and not post["lang"].startswith("und"))
@@ -185,10 +215,11 @@ if node == "trends":
             st.caption(t("Relevance filter · {kept} posts retained and {excluded} excluded from topic analysis; source records remain available below.",
                          kept=len(analysis_posts), excluded=len(excluded_posts)))
         with st.expander(t("Source evidence and rules baseline")):
+            page = int(st.number_input(t("Source page (100 posts)"), min_value=1, max_value=max(1,(len(posts)+99)//100), value=1, key=f"source-page-{game}-{age}-{len(posts)}"))
             st.dataframe([{k: row[k] for k in ("id", "source", "lang", "published", "text", "url")}
                           | {"instance": row["instance"], "likes": row.get("likes"),
                              "reposts": row.get("reposts"), "replies": row.get("replies")}
-                          for row in posts], hide_index=True,
+                          for row in posts[(page-1)*100:page*100]], hide_index=True,
                          column_config={**labels_for("id", "source", "lang", "published", "text", "instance"),
                                         **labels_for("likes", "reposts", "replies"),
                                         "url": st.column_config.LinkColumn(t("Original post"))})
@@ -202,18 +233,22 @@ if node == "trends":
         if analysis_posts and st.button(t("Analyze and suggest topics"), type="primary", icon=":material/auto_awesome:", key=f"analyze-{game}"):
             try:
                 with st.spinner(t("Grouping posts and checking exact quotes")):
-                    state["events"] = step(state, "Trend analysis agent", lambda: p.analyze(analysis_posts))
+                    saved = step(state, "Trend analysis agent", lambda: precompute.prepare(cache_key, analysis_posts))
+                    state.update(events=saved["events"], analysis_time=saved["time"], phase_times=saved["timings"])
                     state["event_window"] = age
                     state["event_revision"] = HOT_TOPIC_REVISION
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 report_error(exc)
-    else:
+    elif not state.get("events"):
         st.info(t("Collect or import discussion to analyze topics."))
     events = (state.get("events", []) if state.get("event_window") == age and
               state.get("event_revision") == HOT_TOPIC_REVISION else [])
-    if (posts and state.get("event_window") == age and state.get("event_revision") == HOT_TOPIC_REVISION
+    if (events and state.get("event_window") == age and state.get("event_revision") == HOT_TOPIC_REVISION
             and not any(event.get("hot_post_qualified") for event in events)):
         st.info(t("No promotional hot-topic candidates met the in-sample engagement threshold. Check source posts and interaction coverage, or collect again later."))
+    with st.expander(t("Processing times")):
+        for phase, seconds in (timings | state.get("phase_times", {})).items():
+            st.write(f"{t(phase)} · {seconds:.2f} s")
     if events:
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Candidate ordering rubric"))

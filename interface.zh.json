@@ -66,7 +66,7 @@
   "Player request": "玩家诉求",
   "Possible player preference": "推测的玩家关注点",
   "Discussion focus": "样本讨论焦点",
-  "Candidate ordering rubric": "先按归并后的证据分层。至少 3 条帖子、2 个可识别账号才进入主推荐。层内先看短视频素材可得性，再看同平台互动百分位、账号数和帖数。弱信号单独展示。",
+  "Candidate ordering rubric": "同人创作从营销候选中剔除。其余事件先按证据分层，层内依次比较素材可得性、可识别账号数、事件帖数和平台内互动百分位。",
   "Hot discussion": "讨论较集中",
   "Early lead": "早期线索",
   "Official announcement": "官方公告/宣传",
@@ -380,5 +380,15 @@
   "Daily discussion in the sample": "近 30 个完整自然日的采样帖数（北京时间），比较最近两段各 3 天的变化",
   "Rising in sample": "样本讨论上升",
   "Declining in sample": "样本讨论衰退",
-  "Sparse observations": "近期样本较少"
+  "Sparse observations": "近期样本较少",
+  "Analysis snapshot · {time}": "选题分析生成时间 · {time}",
+  "Processing times": "处理耗时",
+  "Read posts and detect language": "读取帖子与语言检测",
+  "Filter and score posts": "质量筛选与互动统计",
+  "Prepare model sample": "准备代表性样本",
+  "Model extraction": "模型提取与引文核对",
+  "Vector matching and grouping": "向量匹配与事件归并",
+  "Review and ranking": "复核、排序与标题整理",
+  "Read latest snapshot": "读取最新分析",
+  "Source page (100 posts)": "原帖页码（每页 100 条）"
 }

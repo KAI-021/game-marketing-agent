@@ -20,8 +20,22 @@ def video(post):
     return parse_qs(urlparse(post.get("url", "")).query).get("v", [""])[0]
 
 
+def canonical_names(game, text):
+    for name, aliases in GAME_RULES.get(game, {}).get("entity_aliases", {}).items():
+        for alias in aliases:
+            text = re.sub(re.escape(alias), lambda _: name, text, flags=re.I)
+    return text
+
+
 def family(post):
     text = post.get("text", "") + " " + (post.get("video_title") or "")
+    game = post.get("game")
+    text = canonical_names(game, text).casefold()
+    for rule in GAME_RULES.get(game, {}).get("campaign_rules", []):
+        named = any(name.casefold() in text for name in rule["entities"])
+        context = any(term.casefold() in text for term in rule["contexts"])
+        if re.search(rule["version_pattern"], text) or (named and context):
+            return (rule["name"], rule["edition"], game)
     for name, aliases in GAME_RULES.get(post.get("game"), {}).get("event_aliases", {}).items():
         if any(alias.casefold() in text.casefold() for alias in aliases):
             return (name, post["published"][:4], post.get("game"))
@@ -46,12 +60,17 @@ def balanced_sample(posts, limit=192):
     result = []
     sources = Counter()
     video_counts = Counter()
+    family_counts = Counter()
     for i in range(max(map(len, queues.values()), default=0)):
         for (source, _), rows in queues.items():
             if i < len(rows) and sources[source] < 80:
                 ident = video(rows[i])
                 if ident and video_counts[ident] >= 12:
                     continue
+                parent = family(rows[i])
+                if parent and family_counts[parent] >= 10:
+                    continue
+                family_counts[parent] += 1
                 video_counts[ident] += 1
                 result.append(rows[i])
                 sources[source] += 1
@@ -127,7 +146,7 @@ def combine(events, posts):
         key, count = votes.most_common(1)[0]
         if key is None:
             title_key = family({**citations[0], "video_title": "", "text": event.get("title", "") + " " + event.get("title_zh", "")})
-            if title_key and title_key[0] in GAME_RULES.get(citations[0].get("game"), {}).get("event_aliases", {}):
+            if title_key and title_key[0] in (set(GAME_RULES.get(citations[0].get("game"), {}).get("event_aliases", {})) | {r["name"] for r in GAME_RULES.get(citations[0].get("game"), {}).get("campaign_rules", [])}):
                 key, count = title_key, len(citations)
                 families.setdefault(key, [])
         if key is None or count <= len(citations) / 2:
@@ -154,6 +173,9 @@ def combine(events, posts):
         if key in families:
             parent["title"] = f"{key[1]} {key[0]}"
             parent["title_zh"] = f"{key[1]} 年" + {"Christmas": "圣诞活动", "IJL": " IJL 赛事", "First Kitchen": " First Kitchen 联动"}.get(key[0], key[0])
+            if any(rule["name"] == key[0] for rule in GAME_RULES.get(key[2], {}).get("campaign_rules", [])):
+                parent["title_zh"] = key[0]
+                parent["title"] = children[0]["title"]
         parent.update(group_audit=audit, member_count=len(rows), evidence=list(quotes.values())[:4],
                       subtopics=[e["title"] for e in children], subtopics_zh=[e["title_zh"] for e in children],
                       distinct_authors=len({(p["source"], p.get("instance"), p["author_id"]) for p in rows if p.get("author_id")}),

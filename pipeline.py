@@ -1,3 +1,5 @@
+from bisect import bisect_right
+from concurrent.futures import ThreadPoolExecutor
 import argparse
 import json
 import os
@@ -38,7 +40,7 @@ FANWORK_HASHTAGS = {
 }
 MIN_HOT_POST_ENGAGEMENT = 50
 YOUTUBE_BACKFILL_DAYS = 30
-YOUTUBE_COMMENT_PAGES = 3
+YOUTUBE_COMMENT_PAGES = 1
 LANGUAGE_IDENTIFIER = None
 HASHTAG_PATTERN = re.compile(r"(?<![\w/])#([\w-]{1,64})", re.UNICODE)
 
@@ -68,7 +70,17 @@ def filter_relevant_posts(game, posts):
     aliases = [str(value).casefold() for value in config.get("content_aliases", []) if value]
     tags = {str(value).casefold().lstrip("#") for value in config.get("tags", [])}
     relevant, excluded = [], []
+    seen = set()
     for post in posts:
+        cleaned = re.sub(r"https?://\S+|@\S+", " ", post["text"].casefold())
+        words = re.findall(r"[^\W\d_]+", cleaned)
+        signature = " ".join(words)
+        key = (post["source"], post.get("author_id") or post["id"], signature)
+        if len(signature.replace(" ", "")) < 4 or len(set(signature)) < 3 or key in seen or (
+                len(words) == 1 and words[0].isascii()):
+            excluded.append(post)
+            continue
+        seen.add(key)
         # These comments come from the game's explicitly configured official channels.
         # They are relevant player reactions, but never treated as official posts.
         if post.get("source") == "YouTube":
@@ -92,11 +104,13 @@ def filter_relevant_posts(game, posts):
         score = engagement_score(post)
         if score is not None:
             metrics_by_source.setdefault(post.get("source"), []).append(score)
+    for scores in metrics_by_source.values():
+        scores.sort()
     for post in relevant:
         scores = metrics_by_source.get(post.get("source"), [])
         score = engagement_score(post)
         post["engagement_percentile"] = (
-            sum(value <= score for value in scores) / len(scores) if score is not None and scores else None)
+            bisect_right(scores, score) / len(scores) if score is not None and scores else None)
         post["engagement_sample_size"] = len(scores)
     return relevant, excluded
 
@@ -167,6 +181,7 @@ def db():
         text TEXT, published TEXT, origin TEXT, collected TEXT,
         likes INTEGER, reposts INTEGER, replies INTEGER, quotes INTEGER,
         PRIMARY KEY(game, source, post_id));
+    CREATE TABLE IF NOT EXISTS topic_cache (signature TEXT PRIMARY KEY, result TEXT);
     CREATE TABLE IF NOT EXISTS runs (
         game TEXT, source TEXT, time TEXT, status TEXT, count INTEGER, detail TEXT);
     CREATE TABLE IF NOT EXISTS topic_decisions (
@@ -326,7 +341,7 @@ def youtube(config, probe=False):
                 page_token = None
                 for _ in range(1 if probe else YOUTUBE_COMMENT_PAGES):
                     params = {"part": "snippet", "videoId": ident, "order": "relevance",
-                              "textFormat": "plainText", "maxResults": 5 if probe else 50}
+                              "textFormat": "plainText", "maxResults": 5 if probe else 40}
                     if page_token:
                         params["pageToken"] = page_token
                     body = youtube_request("commentThreads", key, **params)
@@ -402,24 +417,26 @@ def save(conn, game, source, rows, origin):
 
 
 def collect(game):
+    def retrieve(fetch):
+        rows = []
+        try:
+            rows.extend(fetch(GAMES[game]))
+            return rows, None
+        except (ValueError, KeyError, TypeError) as exc:
+            return rows, exc
+
     result = []
-    with closing(db()) as conn:
-        for source, fetch in COLLECTORS.items():
-            count, distinct, inserted, detail, status = 0, 0, 0, "", "ok"
-            rows = []
-            try:
-                for row in fetch(GAMES[game]):
-                    rows.append(row)
-                count, distinct, inserted = save(conn, game, source, rows, "automatic")
-                detail = f"{inserted} new posts"
-                if source == "Bluesky":
-                    detail += " · authenticated pagination" if os.getenv("BSKY_IDENTIFIER") else " · anonymous single page"
-            except (ValueError, KeyError, TypeError) as exc:
-                detail = (str(exc) if isinstance(exc, APIError) or
-                          isinstance(exc, ValueError) and str(exc).startswith("API") else type(exc).__name__)
-                status = "rate_limited" if isinstance(exc, APIError) and exc.status == 429 else "unavailable"
+    with ThreadPoolExecutor(max_workers=3) as pool, closing(db()) as conn:
+        pending = {source: pool.submit(retrieve, fetch) for source, fetch in COLLECTORS.items()}
+        for source, future in pending.items():
+            rows, error = future.result()
+            count, distinct, inserted = save(conn, game, source, rows, "automatic")
+            status = "ok"
+            detail = f"{inserted} new posts"
+            if error:
+                status = "rate_limited" if isinstance(error, APIError) and error.status == 429 else "unavailable"
+                detail = str(error) if isinstance(error, ValueError) and str(error).startswith("API") else type(error).__name__
                 if rows:
-                    count, distinct, inserted = save(conn, game, source, rows, "automatic")
                     detail += f" · partial run, {inserted} new posts"
             conn.execute("INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (game, source, now().isoformat(), status, count, detail, distinct, inserted))
@@ -479,11 +496,13 @@ def evidence(game, *, max_age_hours=None, since=None):
         score = engagement_score(post)
         if score is not None:
             metrics_by_source.setdefault(post["source"], []).append(score)
+    for scores in metrics_by_source.values():
+        scores.sort()
     for post in rows:
         score = engagement_score(post)
         source_scores = metrics_by_source.get(post["source"], [])
         post["engagement_percentile"] = (
-            sum(value <= score for value in source_scores) / len(source_scores)
+            bisect_right(source_scores, score) / len(source_scores)
             if score is not None and source_scores else None)
         post["engagement_sample_size"] = len(source_scores)
     for post in rows:
@@ -631,7 +650,9 @@ def annotate_event(event):
         event["material_score"] = 0
 
 
-def analyze(posts):
+def analyze(posts, timings=None):
+    timings = timings if timings is not None else {}
+    started = time.perf_counter()
     full_window = posts
     posts = balanced_sample(posts)
     metrics_by_source = {}
@@ -670,6 +691,8 @@ def analyze(posts):
                        if len(ids) >= 2]
     game_names = sorted({GAMES[post["game"]]["name"] for post in posts if post.get("game") in GAMES})
     scope = f"Target game: {', '.join(game_names)}. " if game_names else ""
+    timings["Prepare model sample"] = time.perf_counter() - started
+    started = time.perf_counter()
     answer = topic_response(
         scope + 'Use explicit platform hashtags as a strong clue for discovering discussion themes. The input includes '
         'hashtags attached to each post and repeated_hashtag_groups found on at least two distinct posts. Prioritize '
@@ -896,7 +919,11 @@ def analyze(posts):
         event["hot_post_qualified"], event["engagement_percentile"],
         event["distinct_authors"], event["platform_count"],
         len(event["evidence"]), event["max_observed_interactions"]), reverse=True)
+    timings["Model extraction"] = time.perf_counter() - started
+    started = time.perf_counter()
     families = combine(events, full_window)
+    timings["Vector matching and grouping"] = time.perf_counter() - started
+    started = time.perf_counter()
     if len(families) > 1:
         descriptors = [{"id": i, "title": e["title"], "summary": e["angle"],
                         "terms": e["topic_terms"], "dates": e["span"],
@@ -917,9 +944,10 @@ def analyze(posts):
     for event in families:
         event["distribution"] = digest
         annotate_event(event)
+    families = [e for e in families if e["event_type"] != "fanwork" and not e.get("fanwork_dominated")]
     shortlist = sorted(families, key=lambda e: (e["tier"], e["material_score"],
-                       e["percentile_note"][1] if e.get("percentile_note") else 0,
-                       e["distinct_authors"], e["member_count"]), reverse=True)[:8]
+                       e["distinct_authors"], e["member_count"],
+                       e["percentile_note"][1] if e.get("percentile_note") else 0), reverse=True)[:8]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
     if needs_edit:
@@ -934,6 +962,12 @@ def analyze(posts):
             title = edits.get(i)
             if isinstance(title, str) and re.search(r"[一-鿿]", title) and not re.search(r"[ぁ-ヿ]", title):
                 item["title_zh"] = title.strip()
+    from event_families import canonical_names
+    for event in shortlist:
+        for field in ("title_zh", "demand_zh", "sentiment_zh", "angle_zh"):
+            event[field] = canonical_names(full_window[0]["game"], event.get(field, ""))
+        event["subtopics_zh"] = [canonical_names(full_window[0]["game"], t) for t in event.get("subtopics_zh", [])]
+    timings["Review and ranking"] = time.perf_counter() - started
     return shortlist
 
 
