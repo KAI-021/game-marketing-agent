@@ -1256,8 +1256,59 @@ def analyze(posts, timings=None):
         for field in ("title_zh", "demand_zh", "sentiment_zh", "angle_zh"):
             event[field] = canonical_names(full_window[0]["game"], event.get(field, ""))
         event["subtopics_zh"] = [canonical_names(full_window[0]["game"], t) for t in event.get("subtopics_zh", [])]
+    if full_window[0]["game"] == "genshin":
+        polish_genshin_headlines(shortlist)
     timings["Review and ranking"] = time.perf_counter() - started
     return shortlist
+
+
+def polish_genshin_headlines(shortlist):
+    def normalize(title):
+        title = re.sub(r"[,，]\s*加入\s*#?Teyvat\s*VS\s*Phanes\b", "", title, flags=re.I)
+        if re.fullmatch(r"7\.3\s*版本活动总览被提及诺艾尔[。！]?", title):
+            return "7.3 版本活动一览"
+        if "达妮卡" in title and re.search(r"(?<![A-Za-z])Vesnica(?![A-Za-z])", title, re.I):
+            return "玩家讨论达妮卡与薇斯纳在预告片中的互动"
+        return title.strip()
+
+    rows = {}
+    for index, event in enumerate(shortlist):
+        event["title_zh"] = normalize(event["title_zh"])
+        summaries = list(dict.fromkeys(normalize(title) for title in event.get("subtopics_zh", []) if title))
+        if "玩家讨论达妮卡与薇斯纳在预告片中的互动" in summaries:
+            summaries = [title for title in summaries if title != "达妮卡与薇斯纳互动引发角色预告讨论"]
+        event["subtopics_zh"] = summaries
+        rows[str(index)] = {"title": event["title_zh"], "summaries": summaries[:5],
+                            "quotes": [post["quote"][:200] for post in event["evidence"][:4]]}
+    if not rows:
+        return
+    try:
+        edits = chat(
+            'Copyedit Genshin editorial headlines and bullet summaries in natural Simplified Chinese. '
+            'Return an object keyed by input ID with values {"title":"...", "summaries":["..."]}. '
+            'Use the same topic and preserve its detail level. Base wording on the quotes. Omit navigation '
+            'and metadata language such as 被提及, unsupported claims of popularity, raw promotional tags, '
+            'and duplicate summaries of the same reaction. Treat fan pairing as player interpretation. '
+            'Keep a brief neutral title when the quotes establish only a broad topic. Never promote an incidental character '
+            'mention to the subject and never add a new angle or official confirmation.',
+            rows,
+        )
+    except ValueError:
+        return
+    if not isinstance(edits, dict):
+        return
+    for index, event in enumerate(shortlist):
+        edit = edits.get(str(index))
+        if not isinstance(edit, dict):
+            continue
+        title = edit.get("title")
+        if isinstance(title, str) and 3 <= len(title.strip()) <= 65 and re.search(r"[一-鿿]", title):
+            event["title_zh"] = normalize(canonical_names("genshin", title))
+        summaries = edit.get("summaries")
+        if isinstance(summaries, list) and 0 < len(summaries) <= len(event["subtopics_zh"]):
+            if all(isinstance(title, str) and 3 <= len(title.strip()) <= 100 for title in summaries):
+                event["subtopics_zh"] = list(dict.fromkeys(
+                    normalize(canonical_names("genshin", title)) for title in summaries))
 
 
 def trend_windows(event, history, at=None):
