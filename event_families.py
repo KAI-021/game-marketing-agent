@@ -34,14 +34,20 @@ def matching_families(post, field="text"):
     text = post.get(field) or ""
     game = post.get("game")
     text = canonical_names(game, text).casefold()
-    for name, aliases in GAME_RULES.get(game, {}).get("event_aliases", {}).items():
-        if any(alias.casefold() in text for alias in aliases):
-            yield (name, post["published"][:4], game)
-    for rule in GAME_RULES.get(game, {}).get("campaign_rules", []):
-        named = any(name.casefold() in text for name in rule["entities"])
-        context = any(term.casefold() in text for term in rule["contexts"])
-        if re.search(rule["version_pattern"], text) or (named and context):
+    rules = GAME_RULES.get(game, {})
+    # Launch hashtags can name subjects unrelated to the body.
+    body = re.sub(r"#[^\s#]+#?", "", text) if game == "genshin" else text
+    for rule in rules.get("campaign_rules", []):
+        if rule.get("story_pattern") and re.search(rule["story_pattern"], body):
+            yield (rule["story_name"], rule["edition"], game)
+            return
+        if re.search(rule["version_pattern"], body) and sum(
+                name.casefold() in body for name in rule["entities"]) != 1:
             yield (rule["name"], rule["edition"], game)
+            return
+    for name, aliases in rules.get("event_aliases", {}).items():
+        if any(alias.casefold() in body for alias in aliases):
+            yield (name, post["published"][:4], game)
     for name, pattern in FAMILIES.items():
         if re.search(pattern, text, re.I):
             yield (name, post["published"][:4], game)
@@ -192,6 +198,13 @@ def combine(events, posts):
     for key, children in grouped.items():
         parent = children[0].copy()
         quotes = {p["id"]: p for e in children for p in e["evidence"]}
+        game = children[0]["evidence"][0].get("game")
+        if game == "genshin":
+            def headline_key(child):
+                title = canonical_names(game, child["title_zh"])
+                title = re.sub(r"《原神》|角色|片|玩家|社区|引发|受|关注|期待|反响|反应|讨论|dawnbreak|破晓", "", title, flags=re.I)
+                return re.sub(r"[^\w]", "", title)
+            children = list({headline_key(child): child for child in reversed(children)}.values())[::-1]
         members = {p["id"]: p for p in families.get(key, [])}
         if key[0] in GAME_RULES.get(key[-1], {}).get("version_topics", {}) and members:
             quotes = {ident: post for ident, post in quotes.items() if ident in members}
@@ -211,7 +224,7 @@ def combine(events, posts):
                     and family(p, "video_title") == key for p in rows):
                 parent.update(event_type="official_update", attribution="official_trigger")
             parent["title_zh"] = f"{key[1]} 年" + {"Christmas": "圣诞活动", "IJL": " IJL 赛事", "First Kitchen": " First Kitchen 联动"}.get(key[0], key[0])
-            if any(rule["name"] == key[0] for rule in GAME_RULES.get(key[2], {}).get("campaign_rules", [])):
+            if game == "genshin" and key[0] not in FAMILIES:
                 parent["title_zh"] = key[0]
                 parent["title"] = children[0]["title"]
         parent.update(group_audit=audit, member_count=len(rows), evidence=list(quotes.values())[:4],

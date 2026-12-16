@@ -53,58 +53,52 @@
       "原神联动",
       "阿纳斯塔西娅",
       "阿娜丝塔夏",
+      "安娜丝塔夏",
       "Anastasya",
       "达妮卡",
-      "Danika"
+      "Danika",
+      "Danica",
+      "她所眷爱的世界",
+      "致无垢的黎明"
     ],
     "youtube_channels": [
       "UCiS882YPwZt1NfaM0gR0D9Q",
       "UCAVR6Q0YgYa8xwz8rdg9Mrg"
     ],
     "entity_aliases": {
-      "Anastasya": [
+      "安娜丝塔夏": [
         "阿纳斯塔西娅",
         "阿娜丝塔夏",
+        "阿娜斯塔莎",
+        "安娜絲塔夏",
         "Anastasya"
       ],
       "达妮卡": [
         "达妮卡",
         "达尼卡",
         "丹妮卡",
-        "Danika"
+        "Danika",
+        "Danica",
+        "達妮卡"
       ]
     },
     "version_topics": {
       "达妮卡角色讨论": "story",
-      "Anastasya 角色讨论": "story"
+      "安娜丝塔夏角色讨论": "story",
+      "7.3 魔神任务与天理决战": "story"
     },
     "event_aliases": {
       "达妮卡角色讨论": ["达妮卡"],
-      "Anastasya 角色讨论": ["Anastasya"]
+      "安娜丝塔夏角色讨论": ["安娜丝塔夏"]
     },
     "campaign_rules": [
       {
         "name": "7.3 版本与角色预告",
         "edition": "7.3",
-        "entities": [
-          "Anastasya",
-          "达妮卡"
-        ],
-        "contexts": [
-          "预告",
-          "前瞻",
-          "登场",
-          "期待",
-          "抽卡",
-          "trailer",
-          "teaser",
-          "preview",
-          "reveal",
-          "pull",
-          "予告",
-          "ガチャ"
-        ],
-        "version_pattern": "(?<![0-9.])7\\.3(?![0-9.])"
+        "entities": ["安娜丝塔夏", "达妮卡"],
+        "version_pattern": "(?<![0-9.])7\\.3(?![0-9.])|她所[眷]?爱[的]?世界|the world she loves",
+        "story_name": "7.3 魔神任务与天理决战",
+        "story_pattern": "致无垢的黎明|提瓦特\\s*(?:vs\\.?|对阵|对决)\\s*(?:天理|法涅斯)|teyvat\\s*vs\\.?\\s*phanes|(?:7\\.3|她所眷爱的世界).{0,24}(?:魔神任务|主线剧情|剧情任务)|(?:魔神任务|主线剧情|剧情任务).{0,24}(?:7\\.3|她所眷爱的世界)"
       }
     ]
   },

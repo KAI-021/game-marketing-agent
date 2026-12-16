@@ -1119,36 +1119,40 @@ def analyze(posts, timings=None):
         except ValueError:
             verdict = {}
         families = merge_reviewed(families, verdict.get("groups", []) if isinstance(verdict, dict) else [])
-    expanded = []
-    for event in families:
-        terms = list(dict.fromkeys(event.get("topic_terms", [])))
-        if event.get("member_count", 0) >= 30:
-            for term in terms:
-                if len(str(term)) < 3 or str(term).casefold() in {"genshin", "identity v", "identityv", "version"}:
-                    continue
-                rows = [row for row in event.get("member_times", []) if str(term).casefold() in str(row.get("text", "")).casefold()]
-                if len(rows) < 4 or len(rows) >= event["member_count"] * .9:
-                    continue
-                child = {**event, "title": f"{event['title']} · {term}", "title_zh": f"{event.get('title_zh', event['title'])} · {term}",
-                         "member_times": rows, "member_count": len(rows),
-                         "evidence": [dict(row, quote=row["text"].strip()[:160]) for row in rows[:4]],
-                         "subtopic_of": event.get("title_zh", event["title"]), "kind": "topic"}
-                child["distinct_authors"] = len({(r.get("source"), r.get("instance"), r.get("author_id")) for r in rows if r.get("author_id")})
-                child["platform_count"] = len({r.get("source") for r in rows if r.get("source")})
-                child.update(claim_refs={}, angle=child["title"], angle_zh=child["title_zh"])
-                expanded.append(child)
-    families.extend(expanded)
+    if full_window[0]["game"] != "genshin":
+        expanded = []
+        for event in families:
+            terms = list(dict.fromkeys(event.get("topic_terms", [])))
+            if event.get("member_count", 0) >= 30:
+                for term in terms:
+                    if len(str(term)) < 3 or str(term).casefold() in {"genshin", "identity v", "identityv", "version"}:
+                        continue
+                    rows = [row for row in event.get("member_times", []) if str(term).casefold() in str(row.get("text", "")).casefold()]
+                    if len(rows) < 4 or len(rows) >= event["member_count"] * .9:
+                        continue
+                    child = {**event, "title": f"{event['title']} · {term}", "title_zh": f"{event.get('title_zh', event['title'])} · {term}",
+                             "member_times": rows, "member_count": len(rows),
+                             "evidence": [dict(row, quote=row["text"].strip()[:160]) for row in rows[:4]],
+                             "subtopic_of": event.get("title_zh", event["title"]), "kind": "topic"}
+                    child["distinct_authors"] = len({(r.get("source"), r.get("instance"), r.get("author_id")) for r in rows if r.get("author_id")})
+                    child["platform_count"] = len({r.get("source") for r in rows if r.get("source")})
+                    child.update(claim_refs={}, angle=child["title"], angle_zh=child["title_zh"])
+                    expanded.append(child)
+        families.extend(expanded)
     editorial_count = sum(selection_group(event) != "Community insight" for event in families)
     if editorial_count < 8:
         # Fill from distinct, substantive original leads outside existing memberships.
         used_ids = {row["id"] for event in families for row in event["member_times"]}
+        covered_families = {family(post) for event in families for post in event["evidence"]}
+        covered_families.discard(None)
         used_videos = {video(post) for event in families for post in event["evidence"]}
         seen_text = set()
         ranked_posts = sorted(full_window, key=lambda post: (
             (post.get("lang") or "").startswith("zh"), post.get("engagement_percentile") or 0,
             post["published"]), reverse=True)
         options = [post for post in ranked_posts if post["id"] not in used_ids and
-                   len(post["text"].strip()) >= 16 and not fanwork_post(post)][:80]
+                   len(post["text"].strip()) >= 16 and not fanwork_post(post) and
+                   (post.get("game") != "genshin" or (family(post) or family(post, "video_title")) not in covered_families)][:80]
         proposals = {}
         if options:
             try:
