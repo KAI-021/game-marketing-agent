@@ -625,10 +625,18 @@ def topic_response(instructions, data):
     return {"events": events}
 
 
+def fanwork_post(post):
+    tags = set(post_hashtags(post))
+    artist_tags = {"art", "artist", "artmoots", "traditionalart", "conceptart", "lineart"}
+    return bool(tags & FANWORK_HASHTAGS or len(tags & artist_tags) >= 2 or
+                re.search(r"\bfan[ -]?(?:art|fic)\b|同人(?:图|文|创作)|ファンアート|二次創作",
+                          post.get("text", ""), re.I))
+
+
 def selection_group(event):
     if event.get("method") == "manual":
         return "Manual candidate"
-    if event.get("event_type") == "fanwork" or event.get("fanwork_dominated"):
+    if event.get("event_type") == "fanwork" or event.get("fanwork_dominated") or event.get("material_availability") == "player_created":
         return "Community insight"
     if event.get("member_count", len(event.get("evidence", []))) >= 3 and event.get("distinct_authors", 0) >= 2:
         return "Recommended"
@@ -875,12 +883,7 @@ def analyze(posts, timings=None):
             evidence_platforms = {post.get("source") for post in evidence_posts if post.get("source")}
             evidence_languages = {str(post.get("lang", "")).split(",", 1)[0].split("-", 1)[0].lower()
                                   for post in evidence_posts if post.get("lang") and not post["lang"].startswith("und")}
-            fanwork_posts = 0
-            for post in evidence_posts:
-                tags = set(post_hashtags(post))
-                artist_tags = {"art", "artist", "artmoots", "fanart", "traditionalart", "conceptart", "lineart"}
-                if tags & FANWORK_HASHTAGS or len(tags & artist_tags) >= 2:
-                    fanwork_posts += 1
+            fanwork_posts = sum(fanwork_post(post) for post in evidence_posts)
             fanwork_dominated = bool(evidence_posts) and fanwork_posts / len(evidence_posts) >= .5
             percentiles = []
             qualified_metrics = []
@@ -1000,7 +1003,8 @@ def analyze(posts, timings=None):
                 child.update(claim_refs={}, angle=child["title"], angle_zh=child["title_zh"])
                 expanded.append(child)
     families.extend(expanded)
-    if len(families) < 8:
+    editorial_count = sum(selection_group(event) != "Community insight" for event in families)
+    if editorial_count < 8:
         # Fill from distinct, substantive original leads outside existing memberships.
         used_ids = {row["id"] for event in families for row in event["member_times"]}
         used_terms = {str(term).casefold() for event in families for term in event.get("topic_terms", [])}
@@ -1010,7 +1014,7 @@ def analyze(posts, timings=None):
             (post.get("lang") or "").startswith("zh"), post.get("engagement_percentile") or 0,
             post["published"]), reverse=True)
         for post in ranked_posts:
-            if len(families) >= 8:
+            if editorial_count >= 8:
                 break
             body = " ".join(post["text"].split())
             video_id = video(post)
@@ -1018,7 +1022,7 @@ def analyze(posts, timings=None):
                 continue
             tags = {tag.casefold() for tag in post_hashtags(post)}
             tags -= GENERIC_HASHTAGS | {tag.casefold() for tag in GAMES[post["game"]]["tags"]}
-            if tags & FANWORK_HASHTAGS or (video_id and video_id in used_videos):
+            if fanwork_post(post) or (video_id and video_id in used_videos):
                 continue
             term = min(tags - used_terms, key=lambda tag: (-len(tag), tag), default="")
             title = f"#{term}" if term else body[:72] + ("…" if len(body) > 72 else "")
@@ -1033,6 +1037,7 @@ def analyze(posts, timings=None):
                         language_count=int(bool(post.get("lang")) and post["lang"] != "und"),
                         span=[post["published"][:10]] * 2)
             families.append(lead)
+            editorial_count += 1
             used_terms.update(tags)
             used_videos.add(video_id)
             seen_text.add(body.casefold())
@@ -1050,10 +1055,14 @@ def analyze(posts, timings=None):
     for event in families:
         event["selection_group"] = selection_group(event)
     priority = {"Recommended": 2, "Weak signal": 1, "Community insight": 0}
-    shortlist = sorted(families, key=lambda e: (
+    ranked = sorted(families, key=lambda e: (
         priority[e["selection_group"]], e.get("rank_score", 0), e["material_score"] > 0, e["distinct_authors"],
         e["daily_stage"] == "Rising in sample", e["member_count"], e["tier"],
-        e["percentile_note"][1] if e.get("percentile_note") else 0), reverse=True)[:8]
+        e["percentile_note"][1] if e.get("percentile_note") else 0), reverse=True)
+    editorial = [event for event in ranked if event["selection_group"] != "Community insight"]
+    anchors = [event for event in editorial if event.get("editorial_anchor")][:1]
+    shortlist = anchors + [event for event in editorial if event not in anchors][:8-len(anchors)]
+    shortlist += [event for event in ranked if event["selection_group"] == "Community insight"][:2]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
     if needs_edit:

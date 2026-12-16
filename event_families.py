@@ -163,6 +163,16 @@ def combine(events, posts):
                     key = existing
                     break
         grouped.setdefault(key, []).append(event)
+    for key, rows in families.items():
+        if key[2] != "identityv" or key[0] != "分歧点" or key in grouped:
+            continue
+        evidence = [dict(post, quote=post["text"].strip()[:160]) for post in rows[:4]]
+        grouped[key] = [dict(title="Point of Divergence", title_zh="分歧点",
+                             demand="Unverified", sentiment="Unverified",
+                             angle="Explore the story details raised in these posts.",
+                             angle_zh="从原帖提到的剧情细节切入", kind="topic",
+                             event_type="story", attribution="unclear", material_availability="unknown",
+                             hot_post_qualified=False, evidence=evidence)]
     total = len(events)
     audit = {"before": total, "after": len(grouped), "total": total*(total-1)//2,
              "pairs": sum(len(v)*(len(v)-1)//2 for v in grouped.values())}
@@ -177,6 +187,8 @@ def combine(events, posts):
         rows = list(members.values())
         if key in families:
             parent["title"] = f"{key[1]} {key[0]}"
+            if key[2] == "identityv" and key[0] == "分歧点":
+                parent["editorial_anchor"] = True
             if key[0] == "Christmas" and any(
                     p.get("source") == "YouTube" and family(p, "video_title") == key for p in rows):
                 parent.update(event_type="official_update", attribution="official_trigger")
@@ -208,6 +220,7 @@ def merge_reviewed(families, groups):
         if not isinstance(group, list) or not all(type(i) is int and 0 <= i < len(families) for i in group):
             continue
         ids = sorted(set(group))
+        ids = [i for i in ids if not families[i].get("editorial_anchor")]
         if len(ids) < 2 or seen.intersection(ids):
             continue
         seen.update(ids)

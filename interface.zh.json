@@ -376,6 +376,8 @@
   "Weak signals ({n})": "待观察选题（{n} 个）",
   "Return to recommendation": "返回主推荐",
   "Weak signal": "待观察选题",
+  "All editorial topics": "全部可选题",
+  "{count} of 8 editorial topics": "可选题 {count} / 8",
   "{sources} sources · {posts} posts · Last collection {time}": "{sources} 个采集来源 · {posts} 条帖子 · 最近采集 {time}",
   "Part of {title}": "子话题 · {title}",
   "{posts} posts · {platforms} platforms": "{posts} 条帖子 · {platforms} 个平台",
