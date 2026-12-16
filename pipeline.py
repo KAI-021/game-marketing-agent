@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from event_families import balanced_sample, combine, family, merge_reviewed, video
+from event_families import balanced_sample, canonical_names, combine, family, merge_reviewed, video
 
 import requests
 from dotenv import load_dotenv
@@ -713,7 +713,9 @@ def analyze(posts, timings=None):
         if post.get("author_id"):
             identity = (post.get("source"), post.get("instance"), post["author_id"])
             author_key = author_refs.setdefault(identity, f"author-{len(author_refs) + 1}")
+        normalized_text = canonical_names(post.get("game"), post["text"])
         data.append({**{key: post[key] for key in ("id", "lang", "text", "published", "source")},
+                     "normalized_character_names": normalized_text if normalized_text != post["text"] else None,
                      "author_ref": author_key,
                      "official_video_title": post.get("video_title") if post.get("source") == "YouTube" else None,
                      "hashtags": post_hashtags(post),
@@ -744,7 +746,12 @@ def analyze(posts, timings=None):
         'large or widespread hotspot. '
         'Before grouping, inspect every original post for concrete topic anchors: named characters, new survivors or '
         'hunters, named events, collaborations, costumes, versions, maps, modes, and official campaign names. Extract '
-        'the exact names or distinctive keywords as topic_terms, preserving the original spelling/script. Group posts '
+         'the exact names or distinctive keywords as topic_terms, preserving the original spelling/script. '
+         'Use normalized_character_names to reconcile roles and personal names; cite only original text. Group posts '
+         'Explicitly look for new modes, playable characters, and concrete discussions about each character’s abilities, '
+         'hit detection, cooldowns, matchup counters, balance changes or counterplay. Give distinct interactions '
+         'their own editorial topics when the post body supports them. Identify the character and the actual mechanic '
+         'in the headline. Distinguish newly introduced features from feedback on existing mechanics. '
         'across Chinese, English, and Japanese when the named anchor is the same, including known localized names '
         'when the posts clearly refer to the same character or event. Keep different named events, characters, and '
         'collaborations separate even when all are discussed as an anniversary, holiday, or update. Do not replace a '
@@ -1092,7 +1099,7 @@ def analyze(posts, timings=None):
         e["daily_stage"] == "Rising in sample", e["member_count"], e["tier"],
         e["percentile_note"][1] if e.get("percentile_note") else 0), reverse=True)
     editorial = [event for event in ranked if event["selection_group"] != "Community insight"]
-    anchors = [event for event in editorial if event.get("editorial_anchor")][:1]
+    anchors = [event for event in editorial if event.get("editorial_anchor")][:3]
     shortlist = anchors + [event for event in editorial if event not in anchors][:8-len(anchors)]
     shortlist += [event for event in ranked if event["selection_group"] == "Community insight"][:2]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
@@ -1109,7 +1116,6 @@ def analyze(posts, timings=None):
             title = edits.get(i) if isinstance(edits, dict) else None
             if isinstance(title, str) and re.search(r"[一-鿿]", title) and not re.search(r"[ぁ-ヿ]", title):
                 item["title_zh"] = title.strip()
-    from event_families import canonical_names
     for event in shortlist:
         for field in ("title_zh", "demand_zh", "sentiment_zh", "angle_zh"):
             event[field] = canonical_names(full_window[0]["game"], event.get(field, ""))

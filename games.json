@@ -144,6 +144,13 @@
       "第五人格",
       "IDV",
       "Luca Balsa",
+      "Roy Kafe",
+      "Roy Café",
+      "Frederick Kreiburg",
+      "Helena Adams",
+      "Ada Mesmer",
+      "救赎的歧路",
+      "Crossroads of Redemption",
       "Aesop Carl",
       "Naib Subedar",
       "Orpheus",
@@ -170,7 +177,24 @@
       "UC1FRTIuM6_dGdGcpJU81U-g",
       "UCo5pHsgk0RaUek1ORd0PyXA"
     ],
+    "entity_aliases": {
+      "出版编辑": ["Roy Kafe", "Roy Café", "Chief Editor", "出版編輯"],
+      "作曲家": ["Frederick Kreiburg", "Composer", "フレデリック・クレイバーグ"],
+      "盲女": ["Helena Adams", "The Mind's Eye", "The Mind’s Eye", "心眼"],
+      "囚徒": ["Luca Balsa", "Prisoner", "卢卡·巴尔萨", "盧卡·巴爾薩", "ルカ・バルサー"],
+      "杰克": ["The Ripper", "Jack the Ripper", "傑克", "リッパー"],
+      "心理学家": ["Ada Mesmer", "Psychologist", "心理學家"],
+      "病患": ["Emil", "Patient"],
+      "雕刻家": ["Galatea", "Sculptor", "伽拉泰亚"]
+    },
+    "version_topics": {
+      "分歧点": "story",
+      "罗伊（出版编辑）": "story",
+      "救赎的歧路": "gameplay_issue"
+    },
     "event_aliases": {
+      "罗伊（出版编辑）": ["Roy Kafe", "Roy Café", "出版编辑", "出版編輯"],
+      "救赎的歧路": ["救赎的歧路", "救贖的歧路", "Crossroads of Redemption"],
       "分歧点": [
         "分歧点",
         "分歧點",

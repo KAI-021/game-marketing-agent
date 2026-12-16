@@ -23,7 +23,10 @@ def video(post):
 def canonical_names(game, text):
     for name, aliases in GAME_RULES.get(game, {}).get("entity_aliases", {}).items():
         for alias in aliases:
-            text = re.sub(re.escape(alias), lambda _: name, text, flags=re.I)
+            pattern = re.escape(alias)
+            if alias.isascii() and alias[0].isalnum() and alias[-1].isalnum():
+                pattern = rf"(?<![A-Za-z0-9]){pattern}(?![A-Za-z0-9])"
+            text = re.sub(pattern, lambda _: name, text, flags=re.I)
     return text
 
 
@@ -49,7 +52,11 @@ def balanced_sample(posts, limit=192):
     """Round robin by platform and language, then video. Keep full membership separately."""
     buckets = defaultdict(lambda: defaultdict(list))
     for post in posts:
-        key = (post["source"], post["lang"].split(",")[0])
+        mechanics = bool(re.search(
+            r"技能|反制|克制|冷却|判定|削弱|加强|牵制|救援|天赋|スキル|クールダウン|対策|弱体化|強化|"
+            r"\b(?:cooldowns?|hitboxes?|counterplay|nerfs?|buffs?|abilities|skill interactions)\b",
+            post["text"], re.I))
+        key = (post["source"], post["lang"].split(",")[0], mechanics)
         buckets[key][video(post)].append(post)
     queues = {}
     for key, videos in buckets.items():
@@ -62,7 +69,7 @@ def balanced_sample(posts, limit=192):
     video_counts = Counter()
     family_counts = Counter()
     for i in range(max(map(len, queues.values()), default=0)):
-        for (source, _), rows in queues.items():
+        for (source, _, _), rows in queues.items():
             if i < len(rows) and sources[source] < 80:
                 ident = video(rows[i])
                 if ident and video_counts[ident] >= 12:
@@ -164,15 +171,16 @@ def combine(events, posts):
                     break
         grouped.setdefault(key, []).append(event)
     for key, rows in families.items():
-        if key[2] != "identityv" or key[0] != "分歧点" or key in grouped:
+        topic_type = GAME_RULES.get(key[2], {}).get("version_topics", {}).get(key[0])
+        if not topic_type or key in grouped:
             continue
         evidence = [dict(post, quote=post["text"].strip()[:160]) for post in rows[:4]]
-        grouped[key] = [dict(title="Point of Divergence", title_zh="分歧点",
+        grouped[key] = [dict(title=key[0], title_zh=key[0],
                              demand="Unverified", sentiment="Unverified",
-                             angle="Explore the story details raised in these posts.",
-                             angle_zh="从原帖提到的剧情细节切入", kind="topic",
-                             event_type="story", attribution="unclear", material_availability="unknown",
-                             hot_post_qualified=False, evidence=evidence)]
+                             angle="Explain the game content discussed in these posts.",
+                             angle_zh="从原帖提到的游戏内容切入", kind="topic",
+                             event_type=topic_type, attribution="unclear", material_availability="unknown",
+                             hot_post_qualified=False, topic_terms=[], evidence=evidence)]
     total = len(events)
     audit = {"before": total, "after": len(grouped), "total": total*(total-1)//2,
              "pairs": sum(len(v)*(len(v)-1)//2 for v in grouped.values())}
@@ -187,7 +195,7 @@ def combine(events, posts):
         rows = list(members.values())
         if key in families:
             parent["title"] = f"{key[1]} {key[0]}"
-            if key[2] == "identityv" and key[0] == "分歧点":
+            if key[0] in GAME_RULES.get(key[2], {}).get("version_topics", {}):
                 parent["editorial_anchor"] = True
             if key[0] == "Christmas" and any(
                     p.get("source") == "YouTube" and family(p, "video_title") == key for p in rows):

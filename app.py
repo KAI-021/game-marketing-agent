@@ -102,7 +102,7 @@ if node == "trends":
         age = filter_column.selectbox(t("Discussion window"), windows_available,
                                       index=windows_available.index(state.get("discussion_window", "1 month")),
                                       format_func=window_labels.__getitem__, key=f"freshness-{game}")
-        st.caption(t("Bluesky collects newest and top-ranked keyword results with available likes, reposts, and replies. Mastodon records available interactions for configured hashtags."))
+        st.caption(t("YouTube collects public comments from configured official channels, including available likes and reply counts. Bluesky searches recent and top-ranked posts. Mastodon collects posts from configured hashtags."))
         with action_column, st.container(key="collect-action"):
             prepared_available = (p.ROOT / "prepared" / (game + ".json")).exists()
             if prepared_available and age == "1 month":
@@ -331,6 +331,23 @@ if node == "trends":
     if events:
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Recommendations use editorial scores based on discussion volume, engagement, growth and production feasibility."))
+            if game == "identityv":
+                version_topics = set(p.GAMES[game].get("version_topics", {}))
+                coverage_rows = {name: [0, 0, set(), 0] for name in version_topics}
+                for post in analysis_posts:
+                    body = p.family(post)
+                    title = p.family(post, "video_title")
+                    if body and body[0] in coverage_rows:
+                        row = coverage_rows[body[0]]
+                        row[0] += 1
+                        if post.get("author_id"):
+                            row[2].add((post["source"], post.get("instance"), post["author_id"]))
+                        row[3] = max(row[3], p.engagement_score(post) or 0)
+                    if title and title != body and title[0] in coverage_rows:
+                        coverage_rows[title[0]][1] += 1
+                for name, (direct, context, authors, peak) in sorted(coverage_rows.items()):
+                    st.caption(t("{name} · {direct} direct posts · {authors} accounts · {context} title-only links · peak observed interactions {peak}",
+                                 name=name, direct=direct, authors=len(authors), context=context, peak=peak))
             if events[0].get("group_audit"):
                 st.caption(t("Grouping audit · {before} candidates, {after} event families, {pairs}/{total} pairs grouped together", **events[0]["group_audit"]))
             automatic = [item for item in events if "distribution" in item]
