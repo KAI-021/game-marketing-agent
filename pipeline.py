@@ -1139,72 +1139,79 @@ def analyze(posts, timings=None):
                     child.update(claim_refs={}, angle=child["title"], angle_zh=child["title_zh"])
                     expanded.append(child)
         families.extend(expanded)
-    editorial_count = sum(selection_group(event) != "Community insight" for event in families)
+    editorial_count = sum(selection_group(event) == "Recommended" for event in families)
     if editorial_count < 8:
         # Fill from distinct, substantive original leads outside existing memberships.
-        used_ids = {row["id"] for event in families for row in event["member_times"]}
-        covered_families = {family(post) for event in families for post in event["evidence"]}
-        covered_families.discard(None)
+        genshin = full_window[0]["game"] == "genshin"
+        used_ids = {row["id"] for event in families
+                    for row in event["evidence" if genshin else "member_times"]}
         used_videos = {video(post) for event in families for post in event["evidence"]}
         seen_text = set()
         ranked_posts = sorted(full_window, key=lambda post: (
             (post.get("lang") or "").startswith("zh"), post.get("engagement_percentile") or 0,
             post["published"]), reverse=True)
-        options = [post for post in ranked_posts if post["id"] not in used_ids and
-                   len(post["text"].strip()) >= 16 and not fanwork_post(post) and
-                   (post.get("game") != "genshin" or (family(post) or family(post, "video_title")) not in covered_families)][:80]
-        proposals = {}
-        if options:
-            try:
-                response = chat(
-                    'Return {"topics":[{"id":1,"title":"English headline","title_zh":"简体中文选题","angle":"English angle","angle_zh":"中文切入角度"}]}. '
-                    'Find up to eight distinct substantive game topics grounded in the supplied original posts. '
-                    'Skip jokes, reactions without concrete context, fan works and topics already covered. '
-                    'Write an actionable editorial headline, never copy a comment or use an emoji.',
-                    {"covered": [event["title"] for event in families],
-                     "posts": [{"id": post["id"], "text": post["text"][:350],
-                                "video_title": post.get("video_title")} for post in options]},
-                )
-                topics = response.get("topics", []) if isinstance(response, dict) else []
-                if isinstance(topics, list):
-                    proposals = {item["id"]: item for item in topics if isinstance(item, dict)
-                                 and isinstance(item.get("id"), (str, int))}
-            except ValueError:
-                pass
-        used_titles = {event.get("title_zh", event["title"]).casefold() for event in families}
-        for post in options:
+        eligible = [post for post in ranked_posts if post["id"] not in used_ids and
+                    len(post["text"].strip()) >= 16 and not fanwork_post(post)]
+        candidates = balanced_sample(eligible, limit=192) if genshin else eligible[:80]
+        for offset in range(0, len(candidates), 80):
             if editorial_count >= 8:
                 break
-            body = " ".join(post["text"].split())
-            video_id = video(post)
-            if post["id"] in used_ids or len(body) < 16 or body.casefold() in seen_text:
-                continue
-            if video_id and video_id in used_videos:
-                continue
-            proposal = proposals.get(post["id"], {})
-            title, title_zh, angle, angle_zh = [str(proposal.get(key) or "").strip()
-                                                  for key in ("title", "title_zh", "angle", "angle_zh")]
-            if (not all((title, title_zh, angle, angle_zh)) or title_zh.casefold() in used_titles
-                    or any(name.casefold() in body.casefold() or re.search(r"[\U0001F300-\U0001FAFF~]", name)
-                           for name in (title, title_zh))):
-                continue
-            used_titles.add(title_zh.casefold())
-            quote = post["text"].strip()[:160]
-            post_evidence = dict(post, quote=quote)
-            lead = dict(title=title, title_zh=title_zh, kind="single", demand="Unverified", sentiment="Unverified",
-                        angle=angle, angle_zh=angle_zh, topic_terms=[], request_type="none", source_type="unknown",
-                        event_type="other", material_availability="unknown", attribution="unclear",
-                        hot_post_qualified=False, fanwork_dominated=False, member_times=[post],
-                        member_count=1, context_ids=[], evidence=[post_evidence],
-                        distinct_authors=int(bool(post.get("author_id"))), platform_count=1,
-                        language_count=int(bool(post.get("lang")) and post["lang"] != "und"),
-                        span=[post["published"][:10]] * 2)
-            if selection_group(lead) != "Recommended":
-                continue
-            families.append(lead)
-            editorial_count += 1
-            used_videos.add(video_id)
-            seen_text.add(body.casefold())
+            options = candidates[offset:offset + 80]
+            proposals = {}
+            if options:
+                try:
+                    response = chat(
+                        'Return {"topics":[{"id":1,"title":"English headline","title_zh":"简体中文选题","angle":"English angle","angle_zh":"中文切入角度"}]}. '
+                        'Find up to eight distinct substantive game topics grounded in the supplied original posts. '
+                        'Skip jokes, reactions without concrete context, fan works and topics already covered. '
+                        'Use the post body as evidence. Distinct music, build, balance or gameplay discussion may '
+                        'come from the same video or version as a covered topic. '
+                        'Write an actionable editorial headline, never copy a comment or use an emoji.',
+                        {"covered": [{"title": event.get("title_zh", event["title"]), "angle": event.get("angle_zh", event.get("angle"))} for event in families],
+                         "posts": [{"id": post["id"], "text": post["text"][:350],
+                                    "video_title": post.get("video_title")} for post in options]},
+                    )
+                    topics = response.get("topics", []) if isinstance(response, dict) else []
+                    if isinstance(topics, list):
+                        proposals = {item["id"]: item for item in topics if isinstance(item, dict)
+                                     and isinstance(item.get("id"), (str, int))}
+                except ValueError:
+                    pass
+            used_titles = {event.get("title_zh", event["title"]).casefold() for event in families}
+            for post in options:
+                if editorial_count >= 8:
+                    break
+                body = " ".join(post["text"].split())
+                video_id = video(post)
+                if post["id"] in used_ids or len(body) < 16 or body.casefold() in seen_text:
+                    continue
+                if not genshin and video_id and video_id in used_videos:
+                    continue
+                proposal = proposals.get(post["id"], {})
+                title, title_zh, angle, angle_zh = [str(proposal.get(key) or "").strip()
+                                                      for key in ("title", "title_zh", "angle", "angle_zh")]
+                if (not all((title, title_zh, angle, angle_zh)) or title_zh.casefold() in used_titles
+                        or any(name.casefold() in body.casefold() or re.search(r"[\U0001F300-\U0001FAFF~]", name)
+                               for name in (title, title_zh))):
+                    continue
+                quote = post["text"].strip()[:160]
+                post_evidence = dict(post, quote=quote)
+                lead = dict(title=title, title_zh=title_zh, kind="single", demand="Unverified", sentiment="Unverified",
+                            angle=angle, angle_zh=angle_zh, topic_terms=[], request_type="none", source_type="unknown",
+                            event_type="other", material_availability="unknown", attribution="unclear",
+                            hot_post_qualified=False, fanwork_dominated=False, member_times=[post],
+                            member_count=1, context_ids=[], evidence=[post_evidence],
+                            distinct_authors=int(bool(post.get("author_id"))), platform_count=1,
+                            language_count=int(bool(post.get("lang")) and post["lang"] != "und"),
+                            span=[post["published"][:10]] * 2)
+                if selection_group(lead) != "Recommended":
+                    continue
+                used_titles.add(title_zh.casefold())
+                families.append(lead)
+                used_ids.add(post["id"])
+                editorial_count += 1
+                used_videos.add(video_id)
+                seen_text.add(body.casefold())
     from statistics import median
     sizes = [e["member_count"] for e in families]
     digest = dict(events=len(sizes), singles=sizes.count(1), median=median(sizes) if sizes else 0,

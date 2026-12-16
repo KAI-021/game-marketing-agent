@@ -161,7 +161,7 @@ if node == "trends":
         groups = ("Recommended", "Community insight", "Manual candidate")
         with sidebar:
             editorial = [i for i, item in enumerate(events) if p.selection_group(item) == "Recommended"]
-            st.caption(t("{count} of 8 editorial topics", count=len(editorial)))
+            st.caption(t("{count} editorial topics (up to 8)", count=len(editorial)))
             visible_groups = [group for group in groups if any(p.selection_group(item) == group for item in events)]
             group = st.radio(t("Topic candidate"), visible_groups, format_func=t, horizontal=True,
                              key=f"candidate-group-{game}-{cache_key}", label_visibility="collapsed")
