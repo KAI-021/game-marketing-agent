@@ -436,6 +436,14 @@ def analyze(posts):
         'posts together just because they share a hashtag; use the post text to verify the subject. When no useful '
         'hashtag repeats, continue with semantic grouping. A two-post group is an early topic lead, not proof of a '
         'large or widespread hotspot. '
+        'Before grouping, inspect every original post for concrete topic anchors: named characters, new survivors or '
+        'hunters, named events, collaborations, costumes, versions, maps, modes, and official campaign names. Extract '
+        'the exact names or distinctive keywords as topic_terms, preserving the original spelling/script. Group posts '
+        'across Chinese, English, and Japanese when the named anchor is the same, including known localized names '
+        'when the posts clearly refer to the same character or event. Keep different named events, characters, and '
+        'collaborations separate even when all are discussed as an anniversary, holiday, or update. Do not replace a '
+        'specific name with a generic label such as anniversary, Christmas, or new version when the source contains '
+        'the specific name. Do not invent names absent from the cited posts. '
         'Group multilingual player posts by semantic similarity, not identical wording. Include a post when it '
         'clearly relates to the target game or a distinctive named element of it. Collection queries are not evidence '
         'that a post is about the game. Treat posts about the same character and a similar wish, complaint, theory, '
@@ -461,7 +469,8 @@ def analyze(posts):
         'Return a JSON object {"events":[{"kind":"event|topic|single","title":"concise English title", '
         '"title_zh":"", "request_type":"explicit|inferred|none", "demand":"", "demand_zh":"", '
         '"sentiment":"", "sentiment_zh":"", "angle":"", "angle_zh":"", '
-        '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return at most six groups. '
+        '"topic_terms":["exact named entity or keyword from the cited post"], '
+        '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return up to eight distinct supported groups. '
         'Include evidence references for all clearly related posts in each topic, not only one representative example. '
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
         'A single is an individual signal. Skip promotional announcements and avoid forced grouping.'
@@ -475,7 +484,7 @@ def analyze(posts):
         'facts Unverified.', {"posts": data, "repeated_hashtag_groups": shared_hashtags})
     indexed = {p["id"]: p for p in posts}
     events = []
-    for event in answer["events"][:6]:
+    for event in answer["events"][:8]:
         texts = {k: event[k].strip() for k in ("title", "demand", "sentiment", "angle")}
         localized = {f"{key}_zh": str(event.get(f"{key}_zh") or texts[key]).strip()
                      for key in ("title", "demand", "sentiment", "angle")}
@@ -490,12 +499,21 @@ def analyze(posts):
             if post and snippet and snippet in post["text"]:
                 checked[post["id"]] = {**post, "quote": snippet}
         if checked and all(texts.values()):
+            evidence_text = "\n".join(post["quote"] for post in checked.values()).casefold()
+            topic_terms = []
+            for raw_term in event.get("topic_terms", []):
+                term = str(raw_term).strip().lstrip("#")
+                if 1 < len(term) <= 48 and term.casefold() in evidence_text and term not in topic_terms:
+                    topic_terms.append(term)
+                if len(topic_terms) >= 8:
+                    break
             kind = event.get("kind", "topic")
             if kind not in {"event", "topic", "single"}:
                 kind = "topic"
             if len(checked) < 2:
                 kind = "single"
             events.append({**texts, **localized, "request_type": request_type,
+                           "topic_terms": topic_terms,
                            "kind": kind, "evidence": list(checked.values())})
     if not events:
         raise ValueError("No candidates passed exact-quote validation")

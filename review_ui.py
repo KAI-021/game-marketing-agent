@@ -169,6 +169,12 @@ def render_topic_review(event, trend, formatter=None):
     with st.container(key="topic-overview"):
         st.markdown(f'<span class="review-kind">{escape(t(kind))}</span>', unsafe_allow_html=True)
         st.subheader(text(event, "title"), anchor=False)
+        topic_terms = event.get("topic_terms", [])
+        if topic_terms:
+            st.caption(t("Named topic keywords · found in cited posts"))
+            chips = "".join(f'<span class="topic-hashtag">{escape(str(term))}</span>'
+                            for term in topic_terms[:8])
+            st.markdown(f'<div class="topic-hashtags">{chips}</div>', unsafe_allow_html=True)
         tags = hashtag_counts(event.get("evidence", []))
         st.caption(t("Observed hashtags · counted by posts"))
         if tags:

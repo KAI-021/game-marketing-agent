@@ -88,6 +88,7 @@ if node == "trends":
         age = filter_column.selectbox(t("Discussion window"), windows_available,
                                       index=windows_available.index(state.get("discussion_window", "1 month")),
                                       format_func=window_labels.__getitem__, key=f"freshness-{game}")
+        st.caption(t("Bluesky searches game and event keywords in Chinese, English, and Japanese. Mastodon currently searches configured hashtags only."))
         with action_column, st.container(key="collect-action"):
             collect_now = st.button(t("Collect public discussion"), key=f"collect-{game}", type="primary")
     result = []
