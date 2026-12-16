@@ -80,7 +80,10 @@
         "Danika",
         "Danica",
         "達妮卡"
-      ]
+      ],
+      "薇斯纳": ["Vesna", "薇斯納", "ヴェスナ", "베스나"],
+      "尼可": ["Nicole Reeyn", "Nicole"],
+      "法尔伽": ["Varka", "法爾伽"]
     },
     "version_topics": {
       "达妮卡角色讨论": "story",
@@ -97,6 +100,8 @@
         "edition": "7.3",
         "entities": ["安娜丝塔夏", "达妮卡"],
         "version_pattern": "(?<![0-9.])7\\.3(?![0-9.])|她所[眷]?爱[的]?世界|the world she loves",
+        "overview_pattern": "前瞻|预告|版本更新|版本上线|同期登场|卡池|祈愿|special program|version update|version launch|patch notes|banner|trailer|予告|ガチャ",
+        "standalone_pattern": "加强|强化|削弱|bug|故障|闪退|帧率|海灯节|详寻殊异之理|幽境危战|风之歌与花之名|宮廷女僕的自我修養|宫廷女仆的自我修养|lantern rite",
         "story_name": "7.3 魔神任务与天理决战",
         "story_pattern": "致无垢的黎明|提瓦特\\s*(?:vs\\.?|对阵|对决)\\s*(?:天理|法涅斯)|teyvat\\s*vs\\.?\\s*phanes|(?:7\\.3|她所眷爱的世界).{0,24}(?:魔神任务|主线剧情|剧情任务)|(?:魔神任务|主线剧情|剧情任务).{0,24}(?:7\\.3|她所眷爱的世界)"
       }

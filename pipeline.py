@@ -1115,7 +1115,7 @@ def analyze(posts, timings=None):
             verdict = chat("Identify duplicate editorial events across languages. Return JSON "
                            "{\"groups\":[[0,1]]} with disjoint candidate IDs for the same named "
                            "event or tournament edition only. Distinct subtopics may share a parent. "
-                           "A shared character, year or generic theme alone is insufficient.", descriptors)
+                           "A shared character, year or version number alone is insufficient. Keep a named quest, banner discussion, gameplay change, event or bug separate when the underlying player discussion differs.", descriptors)
         except ValueError:
             verdict = {}
         families = merge_reviewed(families, verdict.get("groups", []) if isinstance(verdict, dict) else [])

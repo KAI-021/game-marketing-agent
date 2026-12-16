@@ -19,6 +19,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
+      - name: Refresh Genshin character names
+        run: python refresh_genshin_names.py
+        continue-on-error: true
       - run: python precompute.py
         env:
           CAPSTONE_TEXT_PROVIDER: ${{ vars.CAPSTONE_TEXT_PROVIDER || 'openai' }}
@@ -31,7 +34,8 @@ jobs:
       - run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add prepared/
+          git add genshin_names.json
+          if [ -d prepared ]; then git add prepared/; fi
           if ! git diff --cached --quiet; then
             git commit -m "Refresh prepared editorial topics"
             git push

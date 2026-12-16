@@ -20,7 +20,34 @@ def video(post):
     return parse_qs(urlparse(post.get("url", "")).query).get("v", [""])[0]
 
 
+def alias_pattern(aliases):
+    names = defaultdict(set)
+    for name, variants in aliases.items():
+        for alias in (name, *variants):
+            names[alias.casefold()].add(name)
+    # These words occur without character meaning in normal editorial prose.
+    ambiguous = {"gaming", "amber", "jean", "lisa", "barbara", "noelle", "charlotte", "candace",
+                 "sethos", "mona", "dori", "layla", "chevreuse"}
+    index = {alias: next(iter(owners)) for alias, owners in names.items()
+             if len(owners) == 1 and alias not in ambiguous and alias != next(iter(owners)).casefold()}
+    terms = []
+    for alias in sorted(index, key=len, reverse=True):
+        pattern = re.escape(alias)
+        if re.search(r"[a-zа-яё]", alias, re.I):
+            pattern = rf"(?<![A-Za-zА-Яа-яЁё0-9]){pattern}(?![A-Za-zА-Яа-яЁё0-9])"
+        terms.append(pattern)
+    return re.compile("|".join(terms) or r"(?!)", re.I), index
+
+
+_GENSHIN_NAMES = json.loads(Path(__file__).with_name("genshin_names.json").read_text(encoding="utf-8"))["characters"]
+for name, variants in GAME_RULES["genshin"].get("entity_aliases", {}).items():
+    _GENSHIN_NAMES[name] = [*_GENSHIN_NAMES.get(name, []), *variants]
+_GENSHIN_PATTERN, _GENSHIN_INDEX = alias_pattern(_GENSHIN_NAMES)
+
+
 def canonical_names(game, text):
+    if game == "genshin":
+        return _GENSHIN_PATTERN.sub(lambda match: _GENSHIN_INDEX.get(match[0].casefold(), match[0]), text)
     for name, aliases in GAME_RULES.get(game, {}).get("entity_aliases", {}).items():
         for alias in aliases:
             pattern = re.escape(alias)
@@ -41,8 +68,9 @@ def matching_families(post, field="text"):
         if rule.get("story_pattern") and re.search(rule["story_pattern"], body):
             yield (rule["story_name"], rule["edition"], game)
             return
-        if re.search(rule["version_pattern"], body) and sum(
-                name.casefold() in body for name in rule["entities"]) != 1:
+        if (re.search(rule["version_pattern"], body) and re.search(rule["overview_pattern"], body)
+                and not re.search(rule["standalone_pattern"], body) and sum(
+                name.casefold() in body for name in rule["entities"]) != 1):
             yield (rule["name"], rule["edition"], game)
             return
     for name, aliases in rules.get("event_aliases", {}).items():
