@@ -563,6 +563,10 @@ def ai_provider(*, voice=False):
     return provider, key
 
 
+class OutputTruncated(ValueError):
+    pass
+
+
 def chat(instructions, data, *, image_blocks=None):
     provider, key = ai_provider()
     user_content = json.dumps(data, ensure_ascii=False)
@@ -584,7 +588,7 @@ def chat(instructions, data, *, image_blocks=None):
         result = http(endpoint, key=key, timeout=90, payload=payload)
         choice = result["choices"][0]
         if choice.get("finish_reason") == "length":
-            raise ValueError("The model output was truncated. Try a smaller input.")
+            raise OutputTruncated("The model output was truncated. Try a smaller input.")
         content = choice["message"].get("content")
         try:
             value = json.loads(content) if isinstance(content, str) else None
@@ -595,6 +599,38 @@ def chat(instructions, data, *, image_blocks=None):
         if not attempt:
             payload["messages"][0]["content"] += " Return exactly one complete JSON object, never a second object."
     raise ValueError("The model did not return one valid JSON object after a retry")
+
+
+def topic_response(instructions, data):
+    compact = " Write one short sentence per summary field. Cite brief exact excerpts."
+    try:
+        return chat(instructions + compact, data)
+    except OutputTruncated:
+        pass
+    posts = data["posts"]
+    events = []
+    # Interleave chronologically ordered posts so each batch covers the window.
+    batches = max(2, (len(posts) + 59) // 60)
+    for i in range(min(batches, len(posts))):
+        batch = posts[i::batches]
+        ids = {post["id"] for post in batch}
+        groups = []
+        for group in data["repeated_hashtag_groups"]:
+            members = [key for key in group["post_ids"] if key in ids]
+            if len(members) >= 2:
+                groups.append({**group, "post_ids": members})
+        subset = {"posts": batch, "repeated_hashtag_groups": groups}
+        for limit in (4, 2):
+            try:
+                reply = chat(instructions + compact + f" For this batch override all previous candidate counts: "
+                             f"return at most {limit} events with at most 4 short exact quotations each.", subset)
+                events.extend(reply["events"][:limit])
+                break
+            except OutputTruncated:
+                continue
+    if not events:
+        raise ValueError("No complete candidates were returned after retrying in smaller batches.")
+    return {"events": events}
 
 
 def analyze(posts):
@@ -634,7 +670,7 @@ def analyze(posts):
                        if len(ids) >= 2]
     game_names = sorted({GAMES[post["game"]]["name"] for post in posts if post.get("game") in GAMES})
     scope = f"Target game: {', '.join(game_names)}. " if game_names else ""
-    answer = chat(
+    answer = topic_response(
         scope + 'Use explicit platform hashtags as a strong clue for discovering discussion themes. The input includes '
         'hashtags attached to each post and repeated_hashtag_groups found on at least two distinct posts. Prioritize '
         'a repeated specific hashtag when the quoted posts discuss compatible subjects, and name that theme clearly. '
@@ -730,7 +766,7 @@ def analyze(posts):
     indexed = {p["id"]: p for p in posts}
     source_metric_counts = {source: len(scores) for source, scores in metrics_by_source.items()}
     events = []
-    for event in answer["events"][:12]:
+    for event in answer["events"]:
         texts = {k: event[k].strip() for k in ("title", "demand", "sentiment", "angle")}
         localized = {f"{key}_zh": str(event.get(f"{key}_zh") or texts[key]).strip()
                      for key in ("title", "demand", "sentiment", "angle")}
@@ -875,10 +911,13 @@ def analyze(posts):
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
     if needs_edit:
-        edits = chat("Rewrite each supplied headline in concise Simplified Chinese. Omit Japanese handles "
-                     "and unverified localized names by describing the game action. Preserve team abbreviations. "
-                     "Return a JSON object mapping each supplied id to its rewritten headline, without kana.",
-                     {i: item["title_zh"] for i, item in needs_edit.items()})
+        try:
+            edits = chat("Rewrite each supplied headline in concise Simplified Chinese. Omit Japanese handles "
+                         "and unverified localized names by describing the game action. Preserve team abbreviations. "
+                         "Return a JSON object mapping each supplied id to its rewritten headline, without kana.",
+                         {i: item["title_zh"] for i, item in needs_edit.items()})
+        except OutputTruncated:
+            edits = {}
         for i, item in needs_edit.items():
             title = edits.get(i)
             if isinstance(title, str) and re.search(r"[一-鿿]", title) and not re.search(r"[ぁ-ヿ]", title):

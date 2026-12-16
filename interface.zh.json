@@ -1,4 +1,6 @@
 {
+  "The model output was truncated. Try a smaller input.": "模型回复超出长度限制，未能完整生成。",
+  "No complete candidates were returned after retrying in smaller batches.": "已分批重试，模型仍未返回完整选题。已采集的帖子可继续使用。",
   "Chinese": "中文",
   "Language": "界面语言",
   "Game Marketing": "游戏营销工作台",
