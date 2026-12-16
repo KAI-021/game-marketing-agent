@@ -26,6 +26,7 @@ from workflow import shot_brief, step
 
 st.set_page_config(page_title="Game Marketing Agents", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
+HOT_TOPIC_REVISION = "engagement-rank-v1"
 
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}
@@ -88,7 +89,7 @@ if node == "trends":
         age = filter_column.selectbox(t("Discussion window"), windows_available,
                                       index=windows_available.index(state.get("discussion_window", "1 month")),
                                       format_func=window_labels.__getitem__, key=f"freshness-{game}")
-        st.caption(t("Bluesky searches game and event keywords in Chinese, English, and Japanese. Mastodon currently searches configured hashtags only."))
+        st.caption(t("Bluesky collects newest and top-ranked keyword results with available likes, reposts, and replies. Mastodon records available interactions for configured hashtags."))
         with action_column, st.container(key="collect-action"):
             collect_now = st.button(t("Collect public discussion"), key=f"collect-{game}", type="primary")
     result = []
@@ -170,8 +171,11 @@ if node == "trends":
     if posts:
         with st.expander(t("Source evidence and rules baseline")):
             st.dataframe([{k: row[k] for k in ("id", "source", "lang", "published", "text", "url")}
-                          | {"instance": row["instance"]} for row in posts], hide_index=True,
+                          | {"instance": row["instance"], "likes": row.get("likes"),
+                             "reposts": row.get("reposts"), "replies": row.get("replies")}
+                          for row in posts], hide_index=True,
                          column_config={**labels_for("id", "source", "lang", "published", "text", "instance"),
+                                        **labels_for("likes", "reposts", "replies"),
                                         "url": st.column_config.LinkColumn(t("Original post"))})
             groups = p.baseline(posts)
             st.write(t("The rules baseline produced {total} groups and merged {merged} groups.",
@@ -182,17 +186,22 @@ if node == "trends":
                 with st.spinner(t("Grouping posts and checking exact quotes")):
                     state["events"] = step(state, "Trend analysis agent", lambda: p.analyze(posts))
                     state["event_window"] = age
+                    state["event_revision"] = HOT_TOPIC_REVISION
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 report_error(exc)
     else:
         st.info(t("Collect or import discussion to analyze topics."))
-    events = state.get("events", []) if state.get("event_window") == age else []
+    events = (state.get("events", []) if state.get("event_window") == age and
+              state.get("event_revision") == HOT_TOPIC_REVISION else [])
+    if posts and state.get("event_window") == age and state.get("event_revision") == HOT_TOPIC_REVISION and not events:
+        st.info(t("No promotional hot-topic candidates met the in-sample engagement threshold. Check source posts and interaction coverage, or collect again later."))
     if events:
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Candidate ordering rubric"))
         options = {
-            t("Candidate {index} · {title} · {count} posts", index=i + 1,
-              title=localized_event_title(candidate), count=len(candidate.get("evidence", []))): i
+            t("Candidate {index} · {title} · {count} posts · {heat}", index=i + 1,
+              title=localized_event_title(candidate), count=len(candidate.get("evidence", [])),
+              heat=t(candidate.get("heat_label", "High engagement in sample"))): i
             for i, candidate in enumerate(events)
         }
         st.caption(t("If none of these topics fits, you can create a manual topic below."))
@@ -238,9 +247,10 @@ if node == "trends":
             manual_angle = st.text_input(t("Angle"), key=f"human-angle-{game}")
             if st.button(t("Add manual candidate"), key=f"human-add-{game}",
                          disabled=not (marked and manual_title.strip() and manual_angle.strip())):
-                if state.get("event_window") != age:
+                if state.get("event_window") != age or state.get("event_revision") != HOT_TOPIC_REVISION:
                     state["events"] = []
                 state["event_window"] = age
+                state["event_revision"] = HOT_TOPIC_REVISION
                 state.setdefault("events", []).append({
                     "title": manual_title.strip(), "angle": manual_angle.strip(),
                     "demand": "Manual candidate, pending review", "sentiment": "Manual candidate, pending review",

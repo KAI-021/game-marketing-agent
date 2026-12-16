@@ -169,6 +169,25 @@ def render_topic_review(event, trend, formatter=None):
     with st.container(key="topic-overview"):
         st.markdown(f'<span class="review-kind">{escape(t(kind))}</span>', unsafe_allow_html=True)
         st.subheader(text(event, "title"), anchor=False)
+        heat_label = event.get("heat_label")
+        if heat_label:
+            st.caption(t(heat_label))
+        if event.get("source_type") == "official":
+            st.info(t("This is an official announcement, not organic player discussion."))
+        metrics = [post for post in event.get("evidence", [])
+                   if any(post.get(key) is not None for key in ("likes", "reposts", "replies", "quotes"))]
+        if metrics:
+            interactions_by_source = {}
+            for post in metrics:
+                totals = interactions_by_source.setdefault(
+                    post["source"], {key: 0 for key in ("likes", "reposts", "replies", "quotes")})
+                for key in totals:
+                    totals[key] += int(post.get(key) or 0)
+            for source, totals in sorted(interactions_by_source.items()):
+                st.caption(t("Observed interactions · {source}: {likes} likes · {reposts} reposts · {replies} replies · {quotes} quotes",
+                             source=source, **totals))
+        if event.get("heat_label") != "High engagement in sample" and len(event.get("evidence", [])) < 3 and event.get("source_type") != "official":
+            st.caption(t("Early lead only · fewer than 3 matching posts; not classified as a hot topic."))
         topic_terms = event.get("topic_terms", [])
         if topic_terms:
             st.caption(t("Named topic keywords · found in cited posts"))

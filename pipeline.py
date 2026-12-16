@@ -49,6 +49,15 @@ def post_hashtags(post):
     return normalize_hashtags(post.get("text", ""), value if isinstance(value, list) else [])
 
 
+def engagement_score(post):
+    """A simple within-platform interaction signal, not a cross-platform popularity metric."""
+    values = [post.get(key) for key in ("likes", "reposts", "replies", "quotes")]
+    if all(value is None for value in values):
+        return None
+    likes, reposts, replies, quotes = (int(value or 0) for value in values)
+    return likes + reposts + replies + quotes
+
+
 def now():
     return datetime.now(timezone.utc)
 
@@ -69,13 +78,16 @@ def db():
     CREATE TABLE IF NOT EXISTS posts (
         game TEXT, source TEXT, post_id TEXT, url TEXT, lang TEXT,
         text TEXT, published TEXT, origin TEXT, collected TEXT,
+        likes INTEGER, reposts INTEGER, replies INTEGER, quotes INTEGER,
         PRIMARY KEY(game, source, post_id));
     CREATE TABLE IF NOT EXISTS runs (
         game TEXT, source TEXT, time TEXT, status TEXT, count INTEGER, detail TEXT);
     """)
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        for table, columns in [("posts", {"instance": "TEXT", "hashtags": "TEXT DEFAULT '[]'"}), ("runs", {
+        for table, columns in [("posts", {"instance": "TEXT", "hashtags": "TEXT DEFAULT '[]'",
+                                           "likes": "INTEGER", "reposts": "INTEGER",
+                                           "replies": "INTEGER", "quotes": "INTEGER"}), ("runs", {
             "distinct_count": "INTEGER", "inserted": "INTEGER",
         })]:
             existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
@@ -142,22 +154,28 @@ def bluesky(config):
         session = http(host + "/xrpc/com.atproto.server.createSession",
                        payload={"identifier": identifier, "password": secret})
         token = session["accessJwt"]
-    for query in config["queries"]:
-        params = {"q": query, "sort": "latest", "limit": 50 if token else 20}
-        for _ in range(3 if token else 1):
-            body = http(host + "/xrpc/app.bsky.feed.searchPosts", params=params, key=token)
-            for item in body["posts"]:
-                record = item["record"]
-                uri = item["uri"]
-                did = uri.split("/")[2]
-                url = f"https://bsky.app/profile/{quote(did, safe=':')}/post/{uri.rsplit('/', 1)[-1]}"
-                tags = [feature.get("tag", "") for facet in record.get("facets", [])
-                        for feature in facet.get("features", []) if feature.get("$type", "").endswith("#tag")]
-                yield uri, url, ",".join(record.get("langs") or []), record["text"], record["createdAt"], None, tags
-            cursor = body.get("cursor")
-            if not cursor or cursor == params.get("cursor"):
-                break
-            params["cursor"] = cursor
+    for sort, queries in (("top", config.get("top_queries", [])), ("latest", config["queries"])):
+        for query in queries:
+            params = {"q": query, "sort": sort, "limit": 50 if token else 20}
+            for _ in range((3 if token else 1) if sort == "latest" else 1):
+                body = http(host + "/xrpc/app.bsky.feed.searchPosts", params=params, key=token)
+                for item in body["posts"]:
+                    record = item["record"]
+                    uri = item["uri"]
+                    did = uri.split("/")[2]
+                    url = f"https://bsky.app/profile/{quote(did, safe=':')}/post/{uri.rsplit('/', 1)[-1]}"
+                    tags = [feature.get("tag", "") for facet in record.get("facets", [])
+                            for feature in facet.get("features", []) if feature.get("$type", "").endswith("#tag")]
+                    metrics = {key: int(item.get(key) or 0) for key in
+                               ("likeCount", "repostCount", "replyCount", "quoteCount")}
+                    metrics = {"likes": metrics["likeCount"], "reposts": metrics["repostCount"],
+                               "replies": metrics["replyCount"], "quotes": metrics["quoteCount"]}
+                    yield (uri, url, ",".join(record.get("langs") or []), record["text"],
+                           record["createdAt"], None, tags, metrics)
+                cursor = body.get("cursor")
+                if not cursor or cursor == params.get("cursor"):
+                    break
+                params["cursor"] = cursor
 
 
 def mastodon(config):
@@ -169,7 +187,9 @@ def mastodon(config):
                 parser.feed(item["content"])
                 tags = [tag.get("name", "") for tag in item.get("tags", [])]
                 yield (item["uri"], item["url"], item.get("language") or "", " ".join(parser.parts),
-                       item["created_at"], urlparse(base).hostname, tags)
+                       item["created_at"], urlparse(base).hostname, tags,
+                       {"likes": item.get("favourites_count", 0), "reposts": item.get("reblogs_count", 0),
+                        "replies": item.get("replies_count", 0), "quotes": None})
 
 
 def youtube_request(resource, key, **params):
@@ -248,12 +268,21 @@ def save(conn, game, source, rows, origin):
             continue
         instance = extras[0] if extras and isinstance(extras[0], str) else None
         native_tags = extras[1] if len(extras) > 1 else (extras[0] if extras and isinstance(extras[0], (list, tuple)) else [])
+        metrics = extras[2] if len(extras) > 2 and isinstance(extras[2], dict) else {}
         hashtags = normalize_hashtags(text, native_tags if isinstance(native_tags, (list, tuple)) else [])
         valid.append((game, source, ident, url, lang.strip() or "und", text.strip(),
-                      published, origin, now().isoformat(), instance, json.dumps(hashtags, ensure_ascii=False)))
-    inserted = conn.executemany(
-        "INSERT OR IGNORE INTO posts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", valid)
-    return len(valid), len({row[2] for row in valid}), inserted.rowcount
+                      published, origin, now().isoformat(), instance, json.dumps(hashtags, ensure_ascii=False),
+                      metrics.get("likes"), metrics.get("reposts"), metrics.get("replies"), metrics.get("quotes")))
+    before = {row[0] for row in conn.execute("SELECT post_id FROM posts WHERE game=? AND source=?",
+                                               (game, source))}
+    conn.executemany(
+        """INSERT INTO posts(game,source,post_id,url,lang,text,published,origin,collected,instance,hashtags,
+                              likes,reposts,replies,quotes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(game,source,post_id) DO UPDATE SET
+             likes=COALESCE(excluded.likes,posts.likes), reposts=COALESCE(excluded.reposts,posts.reposts),
+             replies=COALESCE(excluded.replies,posts.replies), quotes=COALESCE(excluded.quotes,posts.quotes)""", valid)
+    inserted = len({row[2] for row in valid} - before)
+    return len(valid), len({row[2] for row in valid}), inserted
 
 
 def collect(game):
@@ -323,6 +352,18 @@ def evidence(game, *, max_age_hours=None, since=None):
         rows = [dict(row) for row in conn.execute(
             "SELECT rowid AS id, * FROM posts WHERE " + " AND ".join(clauses) +
             " ORDER BY published DESC, rowid DESC", params)]
+    metrics_by_source = {}
+    for post in rows:
+        score = engagement_score(post)
+        if score is not None:
+            metrics_by_source.setdefault(post["source"], []).append(score)
+    for post in rows:
+        score = engagement_score(post)
+        source_scores = metrics_by_source.get(post["source"], [])
+        post["engagement_percentile"] = (
+            sum(value <= score for value in source_scores) / len(source_scores)
+            if score is not None and source_scores else None)
+        post["engagement_sample_size"] = len(source_scores)
     if len(rows) > 60:
         def language_group(post):
             language = post.get("lang", "und").split(",", 1)[0].strip().casefold()
@@ -332,11 +373,19 @@ def evidence(game, *, max_age_hours=None, since=None):
                 return "en"
             return "other"
 
-        selected = rows[:36]
+        selected = rows[:24]
         selected_ids = {post["id"] for post in selected}
+        popular = sorted((post for post in rows if engagement_score(post) is not None),
+                         key=engagement_score, reverse=True)
+        for post in popular:
+            if len(selected) >= 48:
+                break
+            if post["id"] not in selected_ids:
+                selected.append(post)
+                selected_ids.add(post["id"])
         for group in ("zh", "en"):
             reserve = [post for post in rows[36:] if language_group(post) == group]
-            for post in reserve[:min(12, 60 - len(selected))]:
+            for post in reserve[:min(6, 60 - len(selected))]:
                 selected.append(post)
                 selected_ids.add(post["id"])
         if len(selected) < 60:
@@ -414,8 +463,23 @@ def chat(instructions, data, *, image_blocks=None):
 
 
 def analyze(posts):
-    data = [{**{key: post[key] for key in ("id", "lang", "text", "published", "source")},
-             "hashtags": post_hashtags(post)} for post in posts]
+    metrics_by_source = {}
+    for post in posts:
+        score = engagement_score(post)
+        if score is not None:
+            metrics_by_source.setdefault(post["source"], []).append(score)
+    data = []
+    for post in posts:
+        score = engagement_score(post)
+        source_scores = metrics_by_source.get(post["source"], [])
+        percentile = post.get("engagement_percentile")
+        if percentile is None and score is not None and source_scores:
+            percentile = sum(value <= score for value in source_scores) / len(source_scores)
+        data.append({**{key: post[key] for key in ("id", "lang", "text", "published", "source")},
+                     "hashtags": post_hashtags(post),
+                     "engagement": {key: post.get(key) for key in ("likes", "reposts", "replies", "quotes")},
+                     "engagement_score": score, "engagement_percentile_in_analyzed_window": percentile,
+                     "engagement_sample_size": post.get("engagement_sample_size", len(source_scores))})
     hashtag_groups = {}
     for post, item in zip(posts, data):
         game_tags = {tag.casefold() for tag in GAMES.get(post.get("game"), {}).get("tags", [])}
@@ -444,6 +508,27 @@ def analyze(posts):
         'collaborations separate even when all are discussed as an anniversary, holiday, or update. Do not replace a '
         'specific name with a generic label such as anniversary, Christmas, or new version when the source contains '
         'the specific name. Do not invent names absent from the cited posts. '
+        'The task is to discover promotional hot posts: a topic a game marketing editor could plausibly turn into '
+        'an accurate promotional post, trailer, or short video. Do not recommend general fandom chatter, fan art, '
+        'fanfiction, stream audience reactions, personal anecdotes, isolated complaints, or generic gameplay talk '
+        'unless the captured evidence shows unusually strong discussion around a concrete game content beat. '
+        'Treat official announcements and promotional posts as important event discovery evidence, but label them '
+        'as official/promotional sources and do not present them as organic player response. For an organic hot-topic '
+        'recommendation, require a cited post in the top 20 percent of the analyzed discussion window for that '
+        'platform by observed engagement, with a nonzero score. Three weakly engaged posts do not make a hot post. '
+        'Do not pad the list with unrelated single-post leads. A one-post item may qualify only when its observed '
+        'engagement is unusually high within that platform sample, and must be presented as one high-engagement post, '
+        'not broad player consensus. '
+        'Use supplied likes, reposts, replies, quotes, engagement_score, and per-source percentile computed over the '
+        'full filtered discussion window before the model input cap as observed interaction signals. Prioritize posts '
+        'in the top 20 percent of that full-window platform sample when their score is above '
+        'zero. Do not compare raw totals between different platforms. If metrics are missing, do not infer them from '
+        'post count. Never call a topic viral or claim reach; say "high engagement in this sample" only when metrics '
+        'support it. Rank measured engagement first, then recency and concrete topic specificity. '
+        'For Chinese output, use idiomatic mainland-Chinese game/community wording. Preserve all proper nouns in their '
+        'original script in the title and keywords. Do not transliterate Japanese kanji into invented Chinese terms. '
+        'When an official Chinese localization is established in the evidence, it may be given after the original name '
+        'in parentheses. Never translate a proper name literally. '
         'Group multilingual player posts by semantic similarity, not identical wording. Include a post when it '
         'clearly relates to the target game or a distinctive named element of it. Collection queries are not evidence '
         'that a post is about the game. Treat posts about the same character and a similar wish, complaint, theory, '
@@ -454,7 +539,7 @@ def analyze(posts):
         'Keep genuinely different characters, versions, and issues separate, but combine semantically similar wishes '
         'about the same character or feature. '
         'Frame individual complaints, speculation, jokes, and stream titles as such. Posts alone cannot establish '
-        'independent speakers, prevalence, engagement, urgency, or audience-wide agreement. '
+        'independent speakers, prevalence, urgency, or audience-wide agreement from post counts alone. '
         'For player demand, always summarize the observable player concern or discussion focus when possible, even if '
         'nobody phrases it as a direct request. Classify request_type as explicit only for a direct request; use inferred '
         'when a post or related topic cluster supports a plausible player preference, and frame it as a possibility. Use '
@@ -469,22 +554,26 @@ def analyze(posts):
         'Return a JSON object {"events":[{"kind":"event|topic|single","title":"concise English title", '
         '"title_zh":"", "request_type":"explicit|inferred|none", "demand":"", "demand_zh":"", '
         '"sentiment":"", "sentiment_zh":"", "angle":"", "angle_zh":"", '
-        '"topic_terms":["exact named entity or keyword from the cited post"], '
-        '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. Return up to eight distinct supported groups. '
+        '"topic_terms":["verbatim name from cited post"], "marketing_fit":"high|medium|low", '
+        '"source_type":"player|official|creator|unknown", '
+        '"heat_label":"Hot discussion|Early lead|Official announcement|Not a hot topic", '
+        '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. '
+        'Return up to six groups. Label a topic high engagement only when supplied metrics and sample percentile support it. '
         'Include evidence references for all clearly related posts in each topic, not only one representative example. '
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
-        'A single is an individual signal. Skip promotional announcements and avoid forced grouping.'
+        'Do not mix official/promotional posts into organic-player groups. Include official promotional content only '
+        'as a separately labeled item when its supplied engagement is high within the source sample. Avoid forced grouping.'
         'Prefer evidence from multiple sources, but do not discard a useful single-platform topic. Return the strongest '
-        'Rank candidates using this explicit priority: (1) coherent multi-post theme and related-post volume, '
-        '(2) current activity or a rising sample signal, (3) clarity of an explicit or plausible player concern, '
-        '(4) a creative and actionable content angle. Cross-platform support is a bonus and tie-breaker, never a '
-        'requirement; do not demote a useful single-platform topic for that reason. Put single-post leads after '
-        'multi-post themes when otherwise comparable. A recent-only sample means the topic is currently active; '
+        'promotional topics first. Rank candidates using this priority: (1) distinct post count for the same concrete '
+        'topic, (2) recency and repeated activity across time windows, (3) specific named character, event, update, '
+        'collaboration, or reward, (4) language and platform breadth, (5) evidence for a promotional angle. Do not '
+        'rank fan content or general chatter as a campaign opportunity. A recent-only sample means the topic is active; '
         'do not call it a rise or decline unless both windows have collection coverage. Mark only truly unsupported '
         'facts Unverified.', {"posts": data, "repeated_hashtag_groups": shared_hashtags})
     indexed = {p["id"]: p for p in posts}
+    source_metric_counts = {source: len(scores) for source, scores in metrics_by_source.items()}
     events = []
-    for event in answer["events"][:8]:
+    for event in answer["events"][:6]:
         texts = {k: event[k].strip() for k in ("title", "demand", "sentiment", "angle")}
         localized = {f"{key}_zh": str(event.get(f"{key}_zh") or texts[key]).strip()
                      for key in ("title", "demand", "sentiment", "angle")}
@@ -512,11 +601,47 @@ def analyze(posts):
                 kind = "topic"
             if len(checked) < 2:
                 kind = "single"
+            source_type = event.get("source_type", "unknown")
+            if source_type not in {"player", "official", "creator", "unknown"}:
+                source_type = "unknown"
+            heat_label = event.get("heat_label", "Early lead" if len(checked) < 3 else "Hot discussion")
+            if source_type == "official":
+                heat_label = "Official announcement"
+            elif len(checked) < 3:
+                heat_label = "Early lead"
+            elif heat_label not in {"Hot discussion", "Early lead", "Not a hot topic"}:
+                heat_label = "Hot discussion"
+            evidence_posts = list(checked.values())
+            percentiles = []
+            qualified_metrics = []
+            for post in evidence_posts:
+                score = engagement_score(post)
+                source_scores = metrics_by_source.get(post["source"], [])
+                percentile = post.get("engagement_percentile")
+                if percentile is None and score is not None and source_scores:
+                    percentile = sum(value <= score for value in source_scores) / len(source_scores)
+                if score is not None and percentile is not None:
+                    percentiles.append(percentile)
+                    sample_size = post.get("engagement_sample_size", source_metric_counts.get(post["source"], 0))
+                    if score > 0 and percentile >= .8 and sample_size >= 5:
+                        qualified_metrics.append((score, percentile))
+            high_engagement = bool(qualified_metrics)
+            best_percentile = max((percentile for _, percentile in qualified_metrics), default=0)
+            marketing_fit = event.get("marketing_fit", "medium")
+            if marketing_fit not in {"high", "medium", "low"}:
+                marketing_fit = "medium"
+            if marketing_fit == "low" or not high_engagement:
+                continue
+            if high_engagement:
+                heat_label = "High engagement in sample"
+            elif source_type == "official":
+                heat_label = "Official announcement"
             events.append({**texts, **localized, "request_type": request_type,
                            "topic_terms": topic_terms,
-                           "kind": kind, "evidence": list(checked.values())})
-    if not events:
-        raise ValueError("No candidates passed exact-quote validation")
+                           "kind": kind, "source_type": source_type,
+                           "heat_label": heat_label, "marketing_fit": marketing_fit,
+                           "engagement_percentile": best_percentile, "evidence": evidence_posts})
+    events.sort(key=lambda event: (event["engagement_percentile"], len(event["evidence"])), reverse=True)
     return events
 
 
