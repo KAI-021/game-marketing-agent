@@ -175,7 +175,7 @@ def render_topic_review(event, trend, formatter=None):
         st.markdown(f'<span class="review-kind">{escape(t(kind))}</span>', unsafe_allow_html=True)
         st.subheader(text(event, "title"), anchor=False)
         heat_label = event.get("heat_label")
-        if heat_label:
+        if heat_label and heat_label != "Weak signal":
             st.caption(t(heat_label))
         if event.get("event_type"):
             st.caption(t("Topic type · {type}", type=t(event["event_type"])))

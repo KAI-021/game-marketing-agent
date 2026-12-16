@@ -377,6 +377,8 @@
   "Return to recommendation": "返回主推荐",
   "Weak signal": "待观察选题",
   "All editorial topics": "全部可选题",
+  "Recommendations use editorial scores based on discussion volume, engagement, growth and production feasibility.": "推荐排序综合考虑讨论规模、互动、近期增长和素材可得性。",
+  "Showing {shown} of {total} candidates · {main} recommended · {insight} community insights": "共 {total} 个候选，展示 {shown} 个 · 推荐选题 {main} 个 · 社区洞察 {insight} 个",
   "{count} of 8 editorial topics": "可选题 {count} / 8",
   "{sources} sources · {posts} posts · Last collection {time}": "{sources} 个采集来源 · {posts} 条帖子 · 最近采集 {time}",
   "Part of {title}": "子话题 · {title}",

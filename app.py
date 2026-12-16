@@ -158,16 +158,14 @@ if node == "trends":
     if events:
         sidebar, details = st.columns([1, 2], gap="medium")
         active_key = f"active-topic-{game}-{cache_key}"
-        groups = ("All editorial topics", "Recommended", "Weak signal", "Community insight", "Manual candidate")
+        groups = ("Recommended", "Community insight", "Manual candidate")
         with sidebar:
-            editorial = [i for i, item in enumerate(events) if p.selection_group(item) in {"Recommended", "Weak signal"}]
+            editorial = [i for i, item in enumerate(events) if p.selection_group(item) == "Recommended"]
             st.caption(t("{count} of 8 editorial topics", count=len(editorial)))
             visible_groups = [group for group in groups if any(p.selection_group(item) == group for item in events)]
-            if editorial:
-                visible_groups.insert(0, "All editorial topics")
             group = st.radio(t("Topic candidate"), visible_groups, format_func=t, horizontal=True,
                              key=f"candidate-group-{game}-{cache_key}", label_visibility="collapsed")
-            indices = editorial if group == "All editorial topics" else [i for i, item in enumerate(events) if p.selection_group(item) == group]
+            indices = [i for i, item in enumerate(events) if p.selection_group(item) == group]
             parents = {events[i].get("title_zh") or events[i]["title"]: i for i in indices
                        if not events[i].get("subtopic_of")}
             indices.sort(key=lambda i: (parents.get(events[i].get("subtopic_of"), i),
@@ -185,8 +183,6 @@ if node == "trends":
                         st.session_state[active_key] = i
                         st.rerun()
                     badges = [t(item.get("event_type", "other")), t(item.get("material_availability", "unknown"))]
-                    if group == "All editorial topics":
-                        badges.insert(0, t(p.selection_group(item)))
                     if item.get("attribution") == "official_trigger":
                         badges.append(t("official_trigger"))
                     st.caption(" · ".join(badges))
@@ -334,15 +330,15 @@ if node == "trends":
             st.write(f"{t(phase)} · {seconds:.2f} s")
     if events:
         with st.expander(t("How candidates are ordered")):
-            st.caption(t("Topics with at least three supporting posts and two identified accounts come first. Production material, independent authors, recent growth and engagement guide their order. Remaining slots show weak signals and community insights."))
+            st.caption(t("Recommendations use editorial scores based on discussion volume, engagement, growth and production feasibility."))
             if events[0].get("group_audit"):
                 st.caption(t("Grouping audit · {before} candidates, {after} event families, {pairs}/{total} pairs grouped together", **events[0]["group_audit"]))
             automatic = [item for item in events if "distribution" in item]
             if automatic:
                 counts = Counter(p.selection_group(item) for item in automatic)
-                st.caption(t("Showing {shown} of {total} candidates: {main} recommended, {weak} weak signals, {insight} community insights.",
+                st.caption(t("Showing {shown} of {total} candidates · {main} recommended · {insight} community insights",
                              shown=len(automatic), total=automatic[0]["distribution"]["events"], main=counts["Recommended"],
-                             weak=counts["Weak signal"], insight=counts["Community insight"]))
+                             insight=counts["Community insight"]))
     if posts:
         with st.expander(t("Create a manual candidate"), expanded=False):
             st.caption(t("If you are not satisfied with the recommended topics, choose the posts that support your own topic."))

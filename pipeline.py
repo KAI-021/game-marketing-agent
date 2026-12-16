@@ -638,9 +638,7 @@ def selection_group(event):
         return "Manual candidate"
     if event.get("event_type") == "fanwork" or event.get("fanwork_dominated") or event.get("material_availability") == "player_created":
         return "Community insight"
-    if event.get("member_count", len(event.get("evidence", []))) >= 3 and event.get("distinct_authors", 0) >= 2:
-        return "Recommended"
-    return "Weak signal"
+    return "Recommended"
 
 
 def annotate_event(event):
@@ -663,7 +661,7 @@ def annotate_event(event):
     event["daily_stage"] = stage
     strong = event["member_count"] >= 3 and event["distinct_authors"] >= 2
     event["tier"] = (3 if event["hot_post_qualified"] else 2 if stage == "Rising in sample" else 1) if strong else 0
-    event["heat_label"] = ("Weak signal", "Repeated discussion", "Rising in sample", "High engagement in sample")[event["tier"]]
+    event["heat_label"] = ("", "Repeated discussion", "Rising in sample", "High engagement in sample")[event["tier"]]
     event["material_score"] = {"in_game_capture": 2, "official_assets": 1}.get(event["material_availability"], 0)
     if event["event_type"] in {"esports", "fanwork"}:
         event["material_score"] = 0
@@ -1054,7 +1052,7 @@ def analyze(posts, timings=None):
         annotate_event(event)
     for event in families:
         event["selection_group"] = selection_group(event)
-    priority = {"Recommended": 2, "Weak signal": 1, "Community insight": 0}
+    priority = {"Recommended": 1, "Community insight": 0}
     ranked = sorted(families, key=lambda e: (
         priority[e["selection_group"]], e.get("rank_score", 0), e["material_score"] > 0, e["distinct_authors"],
         e["daily_stage"] == "Rising in sample", e["member_count"], e["tier"],
