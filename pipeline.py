@@ -711,6 +711,10 @@ def selection_group(event):
         return "Manual candidate"
     if event.get("event_type") == "fanwork" or event.get("fanwork_dominated") or event.get("material_availability") == "player_created":
         return "Community insight"
+    if "distinct_discussion_texts" in event and (
+            event["distinct_discussion_texts"] < 2 or event["distinct_discussion_accounts"] < 2
+            or not event.get("has_measured_engagement")):
+        return "Community insight"
     if music_discussion(event):
         participants = {(post.get("source"), post.get("instance"), post["author_id"])
                         for post in event.get("member_times", event.get("evidence", []))
@@ -735,6 +739,7 @@ def annotate_event(event):
         independent_posts.append(post)
         if post.get("author_id"):
             discussion_accounts.add((post["source"], post.get("instance"), post["author_id"]))
+    event["has_measured_engagement"] = any((engagement_score(post) or 0) > 0 for post in independent_posts)
     event["distinct_discussion_texts"] = len(distinct_texts)
     event["distinct_discussion_accounts"] = len(discussion_accounts)
     if any(post.get("game") == "genshin" for post in event["evidence"]):
@@ -753,7 +758,7 @@ def annotate_event(event):
     event["daily"] = {str(day): n for day, n in zip(days, daily)}
     prior, recent = sum(daily[-6:-3]), sum(daily[-3:])
     stage = "Sparse observations"
-    if prior + recent >= 8 and len(discussion_accounts) >= 3 and sum(bool(day) for day in daily[-6:]) >= 3:
+    if prior + recent >= 12 and len(discussion_accounts) >= 3 and sum(bool(day) for day in daily[-6:]) >= 3:
         stage = "Stable in sample"
         if recent - prior >= max(2, prior * .3):
             stage = "Rising in sample"
@@ -1331,7 +1336,7 @@ def analyze(posts, timings=None):
         lang_counts = Counter(str(row.get("lang", "")).split(",", 1)[0].split("-", 1)[0].lower()
                               for row in event.get("member_times", [])
                               if row.get("lang") and not str(row["lang"]).startswith("und"))
-        event["language_summary"] = [(lang, count) for lang, count in lang_counts.most_common(3)] if event["member_count"] >= 10 else []
+        event["language_summary"] = [(lang, count) for lang, count in lang_counts.most_common(3)]
         event["distribution"] = digest
         if full_window[0]["game"] == "genshin" and genshin_editorial_lane(event) == "balance":
             headline = f"{event.get('title_zh', '')} {event.get('title', '')}"
@@ -1493,9 +1498,9 @@ def trend_windows(event, history, at=None):
                            "is missing, so current activity is still being observed." if kind == "topic" else
                            "Discussion about this event was observed in the earlier sample; recent collection coverage "
                            "is missing, so current activity is still being observed.")}
-    if prior + recent < 2:
+    if prior + recent < 12 or event.get("distinct_discussion_accounts", 0) < 3:
         return {**result, "status": "Discussion observed · small sample",
-                "reason": "A related post was captured; treat this as an early signal until more discussion is collected."}
+                "reason": "The recent sample is too small to determine a trend."}
     if prior == 0 and recent > 0:
         return {**result, "status": "Rising signal in this sample",
                 "reason": ("No related-topic posts were captured in the earlier window; recent posts show a rising "
@@ -1513,6 +1518,8 @@ def trend_windows(event, history, at=None):
         status = "Rising signal in this sample"
     elif prior >= 1.3 * recent:
         status = "Declining signal in this sample"
+    elif prior >= 6 and recent >= 6 and event.get("daily_stage") == "Rising in sample":
+        status = "Sustained high activity in this sample"
     return {**result, "status": status, "reason": comparison_reason}
 
 

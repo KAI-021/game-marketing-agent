@@ -1,6 +1,7 @@
 """Presentation helpers for topic review. No collection or model calls."""
 from html import escape
 import json
+import re
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import streamlit as st
@@ -206,12 +207,13 @@ def render_topic_review(event, trend, formatter=None):
             st.caption(t("Body evidence: {direct} posts. Additional comments linked only by video title: {context}.",
                          direct=event["member_count"], context=len(event["context_ids"])))
         if "distinct_discussion_texts" in event:
-            st.caption(t("Deduplicated discussion · {posts} distinct texts · {authors} identified accounts",
-                         posts=event["distinct_discussion_texts"], authors=event["distinct_discussion_accounts"]))
+            st.write(t("{raw} original posts → {unique} distinct texts → 1 topic",
+                       raw=event["member_count"], unique=event["distinct_discussion_texts"]))
         mentions = {}
         for number, post in enumerate(event.get("evidence", []), 1):
             excerpt = str(post.get("quote") or post.get("text") or "").strip()
-            if excerpt:
+            if excerpt and len(re.findall(r"\w", excerpt)) >= 5 and not re.search(
+                    r"please come home|wanters.{0,24}havers|^応援してるよ[!！。]*$", excerpt, re.I):
                 label = "What commenters mentioned" if post.get("source") == "YouTube" else "What posts and quote posts mentioned"
                 mentions.setdefault(label, []).append((number, excerpt[:180]))
         if mentions:
