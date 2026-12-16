@@ -300,7 +300,7 @@ def render_topic_review(event, trend, formatter=None):
     with st.expander(t("Source evidence")):
         evidence_sources = {post.get("source") for post in event.get("evidence", [])}
         if "YouTube" in evidence_sources:
-            st.info(t("YouTube evidence means player comments under videos from the configured channels; it is not an official post."))
+            st.info(t("YouTube excerpts are player comments from official or creator videos."))
         if evidence_sources & {"Bluesky", "Mastodon"}:
             st.caption(t("Bluesky and Mastodon results come from public search or tags; account ownership is not verified."))
         if event.get("method") == "manual":
@@ -318,6 +318,8 @@ def render_topic_review(event, trend, formatter=None):
                 source = str(post.get("source", ""))
                 language = str(post.get("lang", ""))
                 with meta:
+                    if source == "YouTube":
+                        st.caption(t("Creator video comments" if post.get("video_channel_kind") == "discovered" else "Official channel comments"))
                     st.markdown('<div class="evidence-meta">'
                                 f'<span class="evidence-platform">{escape(source)}</span>'
                                 f'<span>{escape(t("Evidence {number}", number=index))}</span>'

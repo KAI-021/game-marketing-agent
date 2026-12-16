@@ -102,7 +102,7 @@ if node == "trends":
         age = filter_column.selectbox(t("Discussion window"), windows_available,
                                       index=windows_available.index(state.get("discussion_window", "1 month")),
                                       format_func=window_labels.__getitem__, key=f"freshness-{game}")
-        st.caption(t("YouTube collects public comments from configured official channels, including available likes and reply counts. Bluesky searches recent and top-ranked posts. Mastodon collects posts from configured hashtags."))
+        st.caption(t("YouTube samples public comments from official channels and recent gameplay or guide videos. Bluesky searches recent and top-ranked posts. Mastodon collects posts from configured hashtags."))
         with action_column, st.container(key="collect-action"):
             prepared_available = (p.ROOT / "prepared" / (game + ".json")).exists()
             if prepared_available and age == "1 month":

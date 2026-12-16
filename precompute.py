@@ -6,14 +6,14 @@ from time import perf_counter
 
 import pipeline as p
 
-REVISION = "editorial-selection-v22"
+REVISION = "editorial-selection-v23"
 
 
 def signature(game, window, posts):
     digest = hashlib.sha256(f"{REVISION}:{game}:{window}:{p.now().date()}".encode())
     for post in posts:
         digest.update(json.dumps([post.get(k) for k in (
-            "id","source","post_id","text","video_title","lang","published","author_id",
+            "id","source","post_id","text","video_title","video_channel_kind","lang","published","author_id",
             "likes","reposts","replies","quotes","hashtags")], ensure_ascii=False).encode())
     return digest.hexdigest()
 

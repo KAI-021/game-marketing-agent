@@ -195,6 +195,7 @@ def db():
         for table, columns in [("posts", {"instance": "TEXT", "hashtags": "TEXT DEFAULT '[]'",
                                            "author_id": "TEXT",
                                            "video_title": "TEXT",
+                                           "video_channel_kind": "TEXT",
                                            "likes": "INTEGER", "reposts": "INTEGER",
                                            "replies": "INTEGER", "quotes": "INTEGER"}), ("runs", {
             "distinct_count": "INTEGER", "inserted": "INTEGER",
@@ -318,6 +319,33 @@ def config_value(name, default=""):
     return str(value) if value is not None else default
 
 
+def youtube_comments(key, ident, title, channel_kind, *, probe=False):
+    page_token = None
+    seen_comments = set()
+    orders = ["relevance"] * (1 if probe else YOUTUBE_COMMENT_PAGES) if channel_kind == "official" else ["relevance", "time"]
+    for order in orders:
+        params = {"part": "snippet", "videoId": ident, "order": order,
+                  "textFormat": "plainText", "maxResults": 5 if probe else 40 if channel_kind == "official" else 20}
+        if page_token and channel_kind == "official":
+            params["pageToken"] = page_token
+        body = youtube_request("commentThreads", key, **params)
+        for thread in body["items"]:
+            comment = thread["snippet"]["topLevelComment"]
+            snippet = comment["snippet"]
+            comment_id = comment["id"]
+            if comment_id in seen_comments:
+                continue
+            seen_comments.add(comment_id)
+            yield (comment_id, f"https://www.youtube.com/watch?v={ident}&lc={quote(comment_id)}",
+                   "", snippet["textDisplay"], snippet["publishedAt"], None, [],
+                   {"likes": int(snippet.get("likeCount") or 0),
+                    "replies": int(thread["snippet"].get("totalReplyCount") or 0)},
+                   (snippet.get("authorChannelId") or {}).get("value"), title, channel_kind)
+        page_token = body.get("nextPageToken")
+        if channel_kind == "official" and not page_token:
+            break
+
+
 def youtube(config, probe=False):
     key = config_value("YOUTUBE_API_KEY")
     if not key:
@@ -328,6 +356,7 @@ def youtube(config, probe=False):
     if not channels["items"]:
         raise ValueError("API returned no matching channels")
     attempted, accessible = 0, 0
+    seen_videos = set()
     for channel in channels["items"]:
         uploads = channel["contentDetails"]["relatedPlaylists"]["uploads"]
         videos = youtube_request("playlistItems", key, part="snippet,contentDetails",
@@ -337,35 +366,39 @@ def youtube(config, probe=False):
             if not probe and video_date and utc(video_date) < now() - timedelta(days=YOUTUBE_BACKFILL_DAYS):
                 break
             ident = item["contentDetails"]["videoId"]
+            seen_videos.add(ident)
             attempted += 1
             try:
-                body = None
-                page_token = None
-                for _ in range(1 if probe else YOUTUBE_COMMENT_PAGES):
-                    params = {"part": "snippet", "videoId": ident, "order": "relevance",
-                              "textFormat": "plainText", "maxResults": 5 if probe else 40}
-                    if page_token:
-                        params["pageToken"] = page_token
-                    body = youtube_request("commentThreads", key, **params)
-                    for thread in body["items"]:
-                        comment = thread["snippet"]["topLevelComment"]
-                        snippet = comment["snippet"]
-                        comment_id = comment["id"]
-                        yield (comment_id, f"https://www.youtube.com/watch?v={ident}&lc={quote(comment_id)}",
-                               "", snippet["textDisplay"], snippet["publishedAt"], None, [],
-                               {"likes": int(snippet.get("likeCount") or 0),
-                                "reposts": 0,
-                                "replies": int(thread.get("snippet", {}).get("totalReplyCount") or 0),
-                                "quotes": 0}, (snippet.get("authorChannelId") or {}).get("value"),
-                               item.get("snippet", {}).get("title"))
-                    page_token = body.get("nextPageToken")
-                    if not page_token:
-                        break
+                yield from youtube_comments(key, ident, item.get("snippet", {}).get("title"), "official", probe=probe)
             except APIError as exc:
                 if exc.reason == "commentsDisabled":
                     continue
                 raise
             accessible += 1
+    if not probe:
+        since = (now() - timedelta(days=YOUTUBE_BACKFILL_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for query in config.get("youtube_creator_queries", [])[:2]:
+            try:
+                result = youtube_request("search", key, part="snippet", type="video", q=query,
+                                         order="relevance", publishedAfter=since, maxResults=6)
+            except APIError as exc:
+                if exc.reason in {"quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"}:
+                    break
+                raise
+            for item in result["items"]:
+                ident = item["id"]["videoId"]
+                metadata = item["snippet"]
+                if ident in seen_videos or metadata.get("channelId") in config["youtube_channels"]:
+                    continue
+                seen_videos.add(ident)
+                attempted += 1
+                try:
+                    yield from youtube_comments(key, ident, metadata.get("title"), "discovered")
+                except APIError as exc:
+                    if exc.reason in {"commentsDisabled", "videoNotFound", "forbidden"}:
+                        continue
+                    raise
+                accessible += 1
     if attempted and not accessible:
         raise ValueError("API comments are disabled on the selected videos")
     if probe and not attempted:
@@ -403,17 +436,18 @@ def save(conn, game, source, rows, origin):
         valid.append((game, source, ident, url, language, text.strip(),
                       published, origin, now().isoformat(), instance, json.dumps(hashtags, ensure_ascii=False),
                       metrics.get("likes"), metrics.get("reposts"), metrics.get("replies"), metrics.get("quotes"),
-                      author_id, video_title))
+                      author_id, video_title, extras[5] if len(extras) > 5 else None))
     before = {row[0] for row in conn.execute("SELECT post_id FROM posts WHERE game=? AND source=?",
                                                (game, source))}
     conn.executemany(
         """INSERT INTO posts(game,source,post_id,url,lang,text,published,origin,collected,instance,hashtags,
-                              likes,reposts,replies,quotes,author_id,video_title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                              likes,reposts,replies,quotes,author_id,video_title,video_channel_kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(game,source,post_id) DO UPDATE SET
              likes=COALESCE(excluded.likes,posts.likes), reposts=COALESCE(excluded.reposts,posts.reposts),
              replies=COALESCE(excluded.replies,posts.replies), quotes=COALESCE(excluded.quotes,posts.quotes),
              author_id=COALESCE(excluded.author_id,posts.author_id),
-             video_title=COALESCE(excluded.video_title,posts.video_title)""", valid)
+             video_title=COALESCE(excluded.video_title,posts.video_title),
+             video_channel_kind=COALESCE(excluded.video_channel_kind,posts.video_channel_kind)""", valid)
     inserted = len({row[2] for row in valid} - before)
     return len(valid), len({row[2] for row in valid}), inserted
 
@@ -754,7 +788,8 @@ def analyze(posts, timings=None):
         data.append({**{key: post[key] for key in ("id", "lang", "text", "published", "source")},
                      "normalized_character_names": normalized_text if normalized_text != post["text"] else None,
                      "author_ref": author_key,
-                     "official_video_title": post.get("video_title") if post.get("source") == "YouTube" else None,
+                     "official_video_title": post.get("video_title") if post.get("source") == "YouTube" and post.get("video_channel_kind") != "discovered" else None,
+                     "creator_video_title": post.get("video_title") if post.get("video_channel_kind") == "discovered" else None,
                      "hashtags": post_hashtags(post),
                      "engagement": {key: post.get(key) for key in ("likes", "reposts", "replies", "quotes")},
                      "engagement_score": score, "engagement_percentile_in_analyzed_window": percentile,
@@ -801,6 +836,8 @@ def analyze(posts, timings=None):
         'may appear as clearly labeled community leads when supported by evidence, but must not be presented as official '
         'game news or as a verified promotional hotspot. '
         'For YouTube records, official_video_title is context from the configured game channel; comments remain player evidence. '
+         'A creator_video_title provides context for a player guide or gameplay test and cannot establish an official trigger. '
+         'For short comments, use the video context only when their wording still clearly addresses a specific aspect such as timing, controls, or a character ability. '
         'Treat that title as an official-event anchor only when the exact named topic is present in the title. '
         'Treat official announcements and promotional posts as important event discovery evidence, but label them '
         'as official/promotional sources and do not present them as organic player response. For an organic hot-topic '
@@ -928,7 +965,8 @@ def analyze(posts, timings=None):
                 heat_label = "Hot discussion"
             evidence_posts = list(checked.values())
             official_titles = [post.get("video_title", "") for post in evidence_posts
-                               if post.get("source") == "YouTube" and post.get("video_title")]
+                               if post.get("source") == "YouTube" and post.get("video_title")
+                               and post.get("video_channel_kind") != "discovered"]
             official_title_match = any(
                 len(term) >= 3 and term.casefold() in title.casefold()
                 for term in topic_terms for title in official_titles)
@@ -983,8 +1021,7 @@ def analyze(posts, timings=None):
                     post.get("origin") == "official" or post.get("source_type") == "official"
                     for post in evidence_posts):
                 attribution = "unclear"
-            # YouTube evidence here consists of comments on configured official
-            # channels' videos. It is player discussion, never an official post.
+            # Video authorship and comment authorship are tracked separately.
             content_label = "Fan-created content" if fanwork_dominated else "Game/community discussion"
             if any(post.get("source") == "YouTube" for post in evidence_posts):
                 source_type = "player"

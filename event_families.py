@@ -207,7 +207,8 @@ def combine(events, posts):
             if key[0] in GAME_RULES.get(key[2], {}).get("version_topics", {}):
                 parent["editorial_anchor"] = True
             if key[0] == "Christmas" and any(
-                    p.get("source") == "YouTube" and family(p, "video_title") == key for p in rows):
+                    p.get("source") == "YouTube" and p.get("video_channel_kind") != "discovered"
+                    and family(p, "video_title") == key for p in rows):
                 parent.update(event_type="official_update", attribution="official_trigger")
             parent["title_zh"] = f"{key[1]} 年" + {"Christmas": "圣诞活动", "IJL": " IJL 赛事", "First Kitchen": " First Kitchen 联动"}.get(key[0], key[0])
             if any(rule["name"] == key[0] for rule in GAME_RULES.get(key[2], {}).get("campaign_rules", [])):
@@ -218,7 +219,7 @@ def combine(events, posts):
                       distinct_authors=len({(p["source"], p.get("instance"), p["author_id"]) for p in rows if p.get("author_id")}),
                       platform_count=len({p["source"] for p in rows}),
                       language_count=len({p["lang"].split(",")[0] for p in rows if not p["lang"].startswith("und")}),
-                      member_times=[{k:p.get(k) for k in ("source","id","post_id","origin","published","lang","instance","author_id","text","video_title","url","likes","reposts","replies","quotes")} for p in rows],
+                      member_times=[{k:p.get(k) for k in ("source","id","post_id","origin","published","lang","instance","author_id","text","video_title","video_channel_kind","url","likes","reposts","replies","quotes")} for p in rows],
                       span=(min(p["published"] for p in rows)[:10], max(p["published"] for p in rows)[:10]))
         peak = max((p for p in rows if p.get("engagement_percentile") is not None and
                     any(p.get(k) for k in ("likes","reposts","replies","quotes"))),

@@ -1,6 +1,7 @@
 {
   "genshin": {
     "name": "Genshin Impact",
+    "youtube_creator_queries": ["Genshin Impact new character gameplay guide combat", "原神 新角色 实测 新玩法 攻略"],
     "queries": [
       "\"Genshin Impact\"",
       "原神",
@@ -109,6 +110,7 @@
   },
   "identityv": {
     "name": "Identity V",
+    "youtube_creator_queries": ["Identity V new survivor gameplay ability guide", "第五人格 新角色 技能 实测 新玩法"],
     "queries": [
       "\"Identity V\"",
       "IDV survivor",
