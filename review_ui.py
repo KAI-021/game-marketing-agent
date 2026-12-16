@@ -177,6 +177,10 @@ def render_topic_review(event, trend, formatter=None):
         heat_label = event.get("heat_label")
         if heat_label and heat_label != "Weak signal":
             st.caption(t(heat_label))
+        if event.get("hot_post_stats"):
+            source, interactions, percentile = event["hot_post_stats"]
+            st.caption(t("Qualifying post · {source} · {count} interactions · percentile {percentile}",
+                         source=source, count=interactions, percentile=percentile))
         if event.get("event_type"):
             st.caption(t("Topic type · {type}", type=t(event["event_type"])))
         if event.get("material_availability"):
@@ -280,7 +284,11 @@ def render_topic_review(event, trend, formatter=None):
                 references = event.get("claim_refs", {}).get(name, [])
                 numbers = [evidence_numbers[ref] for ref in references if isinstance(ref, (str, int)) and ref in evidence_numbers] if isinstance(references, list) else []
                 if numbers or event.get("method") == "manual":
-                    field(t(label), text(event, name))
+                    if name == "sentiment" and len(set(numbers)) == 1 and event.get("method") != "manual":
+                        excerpt = event["evidence"][numbers[0] - 1]
+                        field(t("Individual player reaction"), excerpt.get("quote") or excerpt.get("text") or "")
+                    else:
+                        field(t(label), text(event, name))
                     if numbers:
                         st.caption(t("Supporting excerpts {numbers}", numbers=", ".join(map(str, sorted(set(numbers))))))
         with angle:

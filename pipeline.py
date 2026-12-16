@@ -755,8 +755,22 @@ def annotate_event(event):
             stage = "Declining in sample"
     event["daily_stage"] = stage
     strong = len(discussion_accounts) >= 3 and len(distinct_texts) >= 3
-    event["hot_post_qualified"] = bool(strong and event["hot_post_qualified"]
-                                      and selection_group(event) == "Recommended")
+    measured = [post for post in independent_posts if post.get("engagement_percentile") is not None
+                and (post.get("engagement_sample_size") or 0) >= 5 and (engagement_score(post) or 0) > 0]
+    peak = max(measured, key=lambda post: (post["engagement_percentile"], engagement_score(post)), default=None)
+    event.pop("percentile_note", None)
+    if peak:
+        event["percentile_note"] = (peak["source"], round(100 * peak["engagement_percentile"]),
+                                    peak["engagement_sample_size"])
+    qualifying = max((post for post in measured if post["engagement_percentile"] >= .9
+                      and engagement_score(post) >= MIN_HOT_POST_ENGAGEMENT),
+                     key=lambda post: (post["engagement_percentile"], engagement_score(post)), default=None)
+    event["hot_post_qualified"] = bool(strong and qualifying and selection_group(event) == "Recommended")
+    if event["hot_post_qualified"]:
+        event["hot_post_stats"] = (qualifying["source"], engagement_score(qualifying),
+                                   round(100 * qualifying["engagement_percentile"]))
+        if not any(post["id"] == qualifying["id"] for post in event["evidence"]):
+            event["evidence"] = [*event["evidence"], dict(qualifying, quote=qualifying["text"].strip()[:180])]
     event["tier"] = (3 if event["hot_post_qualified"] else 2 if stage == "Rising in sample" else 1) if strong else 0
     event["heat_label"] = ("", "Repeated discussion", "Rising in sample", "Hot in captured sample")[event["tier"]]
     if event["event_type"] == "esports":
