@@ -26,7 +26,7 @@ from workflow import shot_brief, step
 
 st.set_page_config(page_title="Game Marketing Agents", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
-HOT_TOPIC_REVISION = "relevance-authors-v5"
+HOT_TOPIC_REVISION = "distinct-subjects-v6"
 
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}

@@ -664,7 +664,9 @@ def analyze(posts):
         'platform by observed engagement, with at least 50 observed interactions. A high relative rank in a quiet sample is not enough. '
         'Fan art, fanfiction, artist networking, and other fan-made works must be labeled as fan-created community content. '
         'Three weakly engaged posts do not make a hot post. '
-        'Return exactly eight useful candidates when at least eight source posts are supplied. Do not omit a coherent topic only because it misses the hot-post threshold. '
+        'Propose up to twelve distinct candidates for eight editorial slots. Explore different events, modes, characters and campaigns. '
+        'Consolidate match reactions, player highlights and playoff forecasts for one fixture into a single topic with alternative angles. '
+        'Reserve distinct source posts for other topics. Do not omit a coherent topic only because it misses the hot-post threshold. '
         'If fewer than eight multi-post groups exist, fill remaining slots with distinct, game-relevant single-post leads '
         'selected by observed engagement and concrete content anchors. Label these as single-post leads; do not imply '
         'they are hot or represent consensus. Never merge unrelated posts just to fill eight slots. '
@@ -699,7 +701,7 @@ def analyze(posts):
         'a claim of audience-wide consensus. Describe emotion only for the speakers whose words express it. Also return '
         'natural Simplified Chinese versions of title, demand, '
         'sentiment, and angle. Write idiomatic Chinese for mainland game communities, not word-for-word translation. '
-        'Use established game terms (第五人格, 求生者, 监管者, 排位); preserve creator handles and names as written. '
+        'Use established game terms. Preserve Japanese handles and titles verbatim only in keywords and evidence. '
         'Keep titles concise and neutral. Preserve original handles in evidence and keywords. Avoid claiming a broad trend from a small sample. Cover every factual detail '
         'in all fields with the provided quotes. Do not infer version numbers or gameplay rules. '
         'Return a JSON object {"events":[{"kind":"event|topic|single","title":"concise English title", '
@@ -712,7 +714,7 @@ def analyze(posts):
         '"source_type":"player|official|creator|unknown", '
         '"heat_label":"Hot discussion|Early lead|Official announcement|Not a hot topic", '
         '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. '
-        'Return exactly eight groups when at least eight source posts are supplied; use distinct single-post leads if needed. Label a topic high engagement only when supplied metrics and sample percentile support it. '
+        'When supported, include at least eight different editorial subjects, using distinct single-post leads if needed. '
         'Include evidence references for all clearly related posts in each topic, not only one representative example. '
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
         'Do not mix official/promotional posts into organic-player groups. Include official promotional content only '
@@ -728,7 +730,7 @@ def analyze(posts):
     indexed = {p["id"]: p for p in posts}
     source_metric_counts = {source: len(scores) for source, scores in metrics_by_source.items()}
     events = []
-    for event in answer["events"][:8]:
+    for event in answer["events"][:12]:
         texts = {k: event[k].strip() for k in ("title", "demand", "sentiment", "angle")}
         localized = {f"{key}_zh": str(event.get(f"{key}_zh") or texts[key]).strip()
                      for key in ("title", "demand", "sentiment", "angle")}
@@ -858,7 +860,30 @@ def analyze(posts):
         event["hot_post_qualified"], event["engagement_percentile"],
         event["distinct_authors"], event["platform_count"],
         len(event["evidence"]), event["max_observed_interactions"]), reverse=True)
-    return events
+    selected, reserves, used = [], [], []
+    type_counts = {}
+    for event in events:
+        ids = {post["id"] for post in event["evidence"]}
+        if any(len(ids & prior) / len(ids | prior) >= .5 for prior in used):
+            continue
+        used.append(ids)
+        category = event["event_type"]
+        bucket = reserves if type_counts.get(category, 0) >= 2 else selected
+        bucket.append(event)
+        type_counts[category] = type_counts.get(category, 0) + 1
+    shortlist = (selected + reserves)[:8]
+    needs_edit = {str(i): item for i, item in enumerate(shortlist)
+                  if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
+    if needs_edit:
+        edits = chat("Rewrite each supplied headline in concise Simplified Chinese. Omit Japanese handles "
+                     "and unverified localized names by describing the game action. Preserve team abbreviations. "
+                     "Return a JSON object mapping each supplied id to its rewritten headline, without kana.",
+                     {i: item["title_zh"] for i, item in needs_edit.items()})
+        for i, item in needs_edit.items():
+            title = edits.get(i)
+            if isinstance(title, str) and re.search(r"[一-鿿]", title) and not re.search(r"[ぁ-ヿ]", title):
+                item["title_zh"] = title.strip()
+    return shortlist
 
 
 def trend_windows(event, history, at=None):
