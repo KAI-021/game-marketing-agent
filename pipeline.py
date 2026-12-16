@@ -795,6 +795,62 @@ def annotate_event(event):
     event["rank_score"] = sum(event["score_breakdown"].values())
 
 
+# Recover distinct editorial angles from body text even when model proposals run short.
+GENSHIN_BACKUP_ANGLES = (
+    ("Character builds and team roles", "新角色配装与队伍定位",
+     r"配装|配队|圣遗物推荐|武器推荐|ビルド|パーティ編成|artifacts? set|team comp|support build|build de soutien|best weapon", "gameplay_issue"),
+    ("Banner choices and pull budgets", "卡池取舍与原石规划",
+     r"抽卡规划|卡池取舍|原石(?:规划|预算|不够)|攒原石|抽谁|pull budget|sav(?:e|ing).{0,24}(?:pulls|primogems)|who to pull|ガチャ計画|原石.{0,8}(?:足り|貯め)", "other"),
+    ("Music in the character previews", "角色预告的配乐与演唱",
+     r"配乐|演唱|歌声|音楽|歌声|サントラ|\b(?:bgm|soundtrack|polnalyubvi|vocals)\b", "other"),
+    ("Character interactions in the previews", "角色预告中的同框与互动",
+     r"同框|角色互动|カップリング|\bship(?:ping)?\b|yuri bait|vesna\s*[x×]\s*danica|薇斯纳\s*[x×]\s*达妮卡", "story"),
+    ("Event challenges and rewards", "版本活动的玩法与奖励",
+     r"详寻殊异之理|风之歌与花之名|差异校对挑战|限时活动奖励|event rewards?|event challenge", "other"),
+    ("Update issues reported by players", "玩家反馈的更新后异常",
+     r"闪退|掉帧|无法登录|更新.{0,10}报错|crash(?:es|ing|ed)|frame drops?|login error|ログインできない", "gameplay_issue"),
+    ("Challenge mode strategies", "高难挑战的实战打法",
+     r"幽境危战|深渊阵容|深境螺旋.{0,12}打法|spiral abyss.*(?:team|clear)|stygian onslaught.*(?:team|clear)", "gameplay_issue"),
+    ("Character balance feedback", "角色强化与平衡反馈",
+     r"角色强化|角色加强|希望.{0,10}加强|調整希望|needs? (?:a )?buff|buff (?:zhongli|diluc)|balance changes", "gameplay_issue"),
+)
+
+
+def genshin_backup_topics(families, posts, limit):
+    covered = " ".join(f"{event.get('title', '')} {event.get('title_zh', '')}" for event in families)
+    used = {post["id"] for event in families for post in event["evidence"]}
+    usable = [post for post in posts if post["id"] not in used and not fanwork_post(post)
+              and len(post["text"].strip()) >= 16]
+    groups = []
+    for title, title_zh, pattern, event_type in GENSHIN_BACKUP_ANGLES:
+        if re.search(pattern, covered, re.I):
+            continue
+        matches = [post for post in usable if re.search(pattern, post["text"], re.I)]
+        if matches:
+            groups.append((title, title_zh, event_type, matches))
+    groups.sort(key=lambda group: len({row["text"].casefold().strip() for row in group[3]}), reverse=True)
+    for title, title_zh, event_type, rows in groups:
+        if limit <= 0:
+            break
+        rows = list({row["text"].casefold().strip(): row for row in rows if row["id"] not in used}.values())
+        if not rows:
+            continue
+        evidence = [dict(row, quote=row["text"].strip()[:200]) for row in rows[:4]]
+        dates = sorted(row["published"][:10] for row in rows)
+        lead = dict(title=title, title_zh=title_zh, kind="single" if len(rows) == 1 else "topic",
+                    demand="Unverified", sentiment="Unverified", angle="Review the specific points shown in the original posts.",
+                    angle_zh="从原帖讨论的具体内容切入", topic_terms=[], request_type="none", source_type="unknown",
+                    event_type=event_type, material_availability="unknown", attribution="unclear",
+                    hot_post_qualified=False, fanwork_dominated=False, member_times=rows, member_count=len(rows),
+                    context_ids=[], evidence=evidence, distinct_authors=len({(r["source"], r.get("instance"), r["author_id"]) for r in rows if r.get("author_id")}),
+                    platform_count=len({r["source"] for r in rows}), language_count=len({r["lang"] for r in rows if r.get("lang")}),
+                    span=[dates[0], dates[-1]])
+        if selection_group(lead) == "Recommended":
+            yield lead
+            used.update(row["id"] for row in rows)
+            limit -= 1
+
+
 def analyze(posts, timings=None):
     timings = timings if timings is not None else {}
     started = time.perf_counter()
@@ -1212,6 +1268,8 @@ def analyze(posts, timings=None):
                 editorial_count += 1
                 used_videos.add(video_id)
                 seen_text.add(body.casefold())
+    if full_window[0]["game"] == "genshin" and editorial_count < 8:
+        families.extend(genshin_backup_topics(families, full_window, 8 - editorial_count))
     from statistics import median
     sizes = [e["member_count"] for e in families]
     digest = dict(events=len(sizes), singles=sizes.count(1), median=median(sizes) if sizes else 0,
