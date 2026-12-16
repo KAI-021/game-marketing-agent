@@ -662,6 +662,20 @@ def selection_group(event):
 
 
 def annotate_event(event):
+    distinct_texts = set()
+    discussion_accounts = set()
+    for post in event["member_times"]:
+        if fanwork_post(post):
+            continue
+        cleaned = re.sub(r"https?://\S+|#[\w-]+|@[\w.-]+", " ", (post.get("text") or "").casefold())
+        signature = re.sub(r"[\W_]+", "", cleaned)
+        if not signature or signature in distinct_texts:
+            continue
+        distinct_texts.add(signature)
+        if post.get("author_id"):
+            discussion_accounts.add((post["source"], post.get("instance"), post["author_id"]))
+    event["distinct_discussion_texts"] = len(distinct_texts)
+    event["distinct_discussion_accounts"] = len(discussion_accounts)
     end = now().astimezone(BEIJING).date()
     days = [end - timedelta(days=n) for n in range(30, 0, -1)]
     counts = {}
@@ -1120,8 +1134,10 @@ def analyze(posts, timings=None):
     priority = {"Recommended": 1, "Community insight": 0}
     ranked = sorted(families, key=lambda e: (
         priority[e["selection_group"]],
-        e["member_count"] >= 3 and e["distinct_authors"] >= 2,
-        e["hot_post_qualified"], e["distinct_authors"], e["member_count"],
+        e["distinct_discussion_accounts"] >= 2,
+        e["distinct_discussion_accounts"], e["distinct_discussion_texts"],
+        e["event_type"] in {"gameplay_issue", "official_update", "story"},
+        e["hot_post_qualified"],
         e["daily_stage"] == "Rising in sample",
         e["percentile_note"][1] if e.get("percentile_note") else 0,
         e["rank_score"]), reverse=True)

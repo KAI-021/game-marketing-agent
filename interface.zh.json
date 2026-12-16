@@ -377,6 +377,8 @@
   "Return to recommendation": "返回主推荐",
   "Weak signal": "待观察选题",
   "All editorial topics": "全部可选题",
+  "Ranking prioritizes distinct discussion across accounts. Identical text after removing links, tags and punctuation counts once. Gameplay, updates and story lead among topics with similar coverage.": "排序优先看有多少账号独立讨论。去掉链接、标签和标点后相同的文案只计一次。讨论覆盖相近时，优先推荐玩法、版本和剧情。",
+  "Deduplicated discussion · {posts} distinct texts · {authors} identified accounts": "讨论去重后 · {posts} 条不同正文 · {authors} 个可识别账号",
   "Christmas": "圣诞活动",
   "Editorial reference score {score}": "选题参考分 {score}",
   "Ranking prioritizes direct discussion and measured engagement. The editorial reference score is a tie-breaker.": "推荐优先看正文讨论、可识别账号和实际互动。其他指标相同时再比较选题参考分。",

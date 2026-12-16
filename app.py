@@ -330,7 +330,7 @@ if node == "trends":
             st.write(f"{t(phase)} · {seconds:.2f} s")
     if events:
         with st.expander(t("How candidates are ordered")):
-            st.caption(t("Ranking prioritizes direct discussion and measured engagement. The editorial reference score is a tie-breaker."))
+            st.caption(t("Ranking prioritizes distinct discussion across accounts. Identical text after removing links, tags and punctuation counts once. Gameplay, updates and story lead among topics with similar coverage."))
             if p.GAMES[game].get("version_topics"):
                 version_topics = set(p.GAMES[game].get("version_topics", {}))
                 coverage_rows = {name: [0, 0, set(), 0] for name in version_topics}

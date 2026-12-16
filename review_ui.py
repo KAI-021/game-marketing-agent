@@ -198,6 +198,9 @@ def render_topic_review(event, trend, formatter=None):
         if "context_ids" in event:
             st.caption(t("Body evidence: {direct} posts. Additional comments linked only by video title: {context}.",
                          direct=event["member_count"], context=len(event["context_ids"])))
+        if "distinct_discussion_texts" in event:
+            st.caption(t("Deduplicated discussion · {posts} distinct texts · {authors} identified accounts",
+                         posts=event["distinct_discussion_texts"], authors=event["distinct_discussion_accounts"]))
         if event.get("selection_group") == "Community insight":
             st.info(t("Use fan discussion for audience insight. Use cleared material for the video."))
         if "material_score" in event:
