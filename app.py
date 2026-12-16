@@ -250,7 +250,7 @@ if node == "trends":
             item = events[i]
             return t("{title} · {count} posts · {heat} · {type}",
                      title=localized_event_title(item), count=item.get("member_count", len(item["evidence"])),
-                     heat=t(item.get("selection_group", "Manual candidate")), type=t(item.get("event_type", "other")))
+                     heat=t(p.selection_group(item)), type=t(item.get("event_type", "other")))
         labels = [candidate_label(i) for i in range(len(events))]
         duplicate_counts = Counter(labels)
         labels = [f"{label} ({i+1})" if duplicate_counts[label] > 1 else label for i, label in enumerate(labels)]
@@ -297,7 +297,7 @@ if node == "trends":
                 st.caption(t("Grouping audit · {before} candidates, {after} event families, {pairs}/{total} pairs grouped together", **events[0]["group_audit"]))
             automatic = [item for item in events if "distribution" in item]
             if automatic:
-                counts = Counter(item["selection_group"] for item in automatic)
+                counts = Counter(p.selection_group(item) for item in automatic)
                 st.caption(t("Showing {shown} of {total} candidates: {main} recommended, {weak} weak signals, {insight} community insights.",
                              shown=len(automatic), total=automatic[0]["distribution"]["events"], main=counts["Recommended"],
                              weak=counts["Weak signal"], insight=counts["Community insight"]))

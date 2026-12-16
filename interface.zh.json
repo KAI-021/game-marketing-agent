@@ -376,6 +376,8 @@
   "Weak signals ({n})": "弱信号（{n} 个）",
   "Return to recommendation": "返回主推荐",
   "Weak signal": "弱信号",
+  "Trend date": "发布日期",
+  "Sampled posts": "采样帖数",
   "{events} event families · {singles} singletons · median {median} posts · {cross} across platforms": "归并所得 {events} 个候选事件，其中 {singles} 个只有单帖。帖数中位数 {median}，覆盖多个平台的事件 {cross} 个。",
   "Production feasibility {score}/2": "素材可得性 {score}/2（可实录 2 分，有官方素材线索 1 分，依赖转播、二创或素材待核实 0 分）",
   "Ranking score · heat {heat} · growth {growth} · material {material} · type {type} · event anchor {anchor}": "排序分项 · 热度 {heat} · 增长 {growth} · 素材 {material} · 类型 {type} · 事件锚点 {anchor}",

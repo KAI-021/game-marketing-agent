@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from event_families import balanced_sample, combine, family, merge_reviewed
+from event_families import balanced_sample, combine, family, merge_reviewed, video
 
 import requests
 from dotenv import load_dotenv
@@ -625,6 +625,16 @@ def topic_response(instructions, data):
     return {"events": events}
 
 
+def selection_group(event):
+    if event.get("method") == "manual":
+        return "Manual candidate"
+    if event.get("event_type") == "fanwork" or event.get("fanwork_dominated"):
+        return "Community insight"
+    if event.get("member_count", len(event.get("evidence", []))) >= 3 and event.get("distinct_authors", 0) >= 2:
+        return "Recommended"
+    return "Weak signal"
+
+
 def annotate_event(event):
     end = now().astimezone(BEIJING).date()
     days = [end - timedelta(days=n) for n in range(30, 0, -1)]
@@ -969,7 +979,8 @@ def analyze(posts, timings=None):
                 if len(rows) < 4 or len(rows) >= event["member_count"] * .9:
                     continue
                 child = {**event, "title": f"{event['title']} · {term}", "title_zh": f"{event.get('title_zh', event['title'])} · {term}",
-                         "member_times": rows, "member_count": len(rows), "evidence": rows[:4],
+                         "member_times": rows, "member_count": len(rows),
+                         "evidence": [dict(row, quote=row["text"].strip()[:160]) for row in rows[:4]],
                          "subtopic_of": event.get("title_zh", event["title"]), "kind": "topic"}
                 child["distinct_authors"] = len({(r.get("source"), r.get("instance"), r.get("author_id")) for r in rows if r.get("author_id")})
                 child["platform_count"] = len({r.get("source") for r in rows if r.get("source")})
@@ -979,24 +990,28 @@ def analyze(posts, timings=None):
         # Fill from distinct, substantive original leads outside existing memberships.
         used_ids = {row["id"] for event in families for row in event["member_times"]}
         used_terms = {str(term).casefold() for event in families for term in event.get("topic_terms", [])}
+        used_videos = {video(post) for event in families for post in event["evidence"]}
+        seen_text = set()
         ranked_posts = sorted(full_window, key=lambda post: (
             (post.get("lang") or "").startswith("zh"), post.get("engagement_percentile") or 0,
             post["published"]), reverse=True)
         for post in ranked_posts:
             if len(families) >= 8:
                 break
-            if post["id"] in used_ids or family(post) or len(post["text"].strip()) < 24:
+            body = " ".join(post["text"].split())
+            video_id = video(post)
+            if post["id"] in used_ids or len(body) < 16 or body.casefold() in seen_text:
                 continue
             tags = {tag.casefold() for tag in post_hashtags(post)}
             tags -= GENERIC_HASHTAGS | {tag.casefold() for tag in GAMES[post["game"]]["tags"]}
-            if not tags or tags & (used_terms | FANWORK_HASHTAGS):
+            if tags & FANWORK_HASHTAGS or (video_id and video_id in used_videos):
                 continue
-            term = sorted(tags, key=lambda tag: (-len(tag), tag))[0]
-            title = f"#{term}"
+            term = min(tags - used_terms, key=lambda tag: (-len(tag), tag), default="")
+            title = f"#{term}" if term else body[:72] + ("…" if len(body) > 72 else "")
             quote = post["text"].strip()[:160]
             post_evidence = dict(post, quote=quote)
             lead = dict(title=title, title_zh=title, kind="single", demand=quote, sentiment="Unverified",
-                        angle=title, topic_terms=[term], request_type="none", source_type="unknown",
+                        angle=title, topic_terms=[term] if term else [], request_type="none", source_type="unknown",
                         event_type="other", material_availability="unknown", attribution="unclear",
                         hot_post_qualified=False, fanwork_dominated=False, member_times=[post],
                         member_count=1, context_ids=[], evidence=[post_evidence],
@@ -1005,6 +1020,8 @@ def analyze(posts, timings=None):
                         span=[post["published"][:10]] * 2)
             families.append(lead)
             used_terms.update(tags)
+            used_videos.add(video_id)
+            seen_text.add(body.casefold())
     from statistics import median
     sizes = [e["member_count"] for e in families]
     digest = dict(events=len(sizes), singles=sizes.count(1), median=median(sizes) if sizes else 0,
@@ -1017,12 +1034,7 @@ def analyze(posts, timings=None):
         event["distribution"] = digest
         annotate_event(event)
     for event in families:
-        if event["event_type"] == "fanwork" or event.get("fanwork_dominated"):
-            event["selection_group"] = "Community insight"
-        elif event["tier"] == 0:
-            event["selection_group"] = "Weak signal"
-        else:
-            event["selection_group"] = "Recommended"
+        event["selection_group"] = selection_group(event)
     priority = {"Recommended": 2, "Weak signal": 1, "Community insight": 0}
     shortlist = sorted(families, key=lambda e: (
         priority[e["selection_group"]], e.get("rank_score", 0), e["material_score"] > 0, e["distinct_authors"],

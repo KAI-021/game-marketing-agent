@@ -6,7 +6,7 @@ from time import perf_counter
 
 import pipeline as p
 
-REVISION = "editorial-selection-v11"
+REVISION = "editorial-selection-v12"
 
 
 def signature(game, window, posts):

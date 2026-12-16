@@ -197,7 +197,15 @@ def render_topic_review(event, trend, formatter=None):
             st.caption(t("Ranking score · heat {heat} · growth {growth} · material {material} · type {type} · event anchor {anchor}", **parts))
         if event.get("daily"):
             st.caption(t("Daily discussion in the sample") + " · " + t(event["daily_stage"]))
-            st.line_chart([{"date": day, "posts": count} for day, count in event["daily"].items()], x="date", y="posts", height=140)
+            import altair as alt
+            data = alt.Data(values=[{"date": day, "posts": count} for day, count in event["daily"].items()])
+            chart = alt.Chart(data).mark_line(point=True).encode(
+                x=alt.X("date:T", title=t("Trend date"), axis=alt.Axis(format="%m-%d", tickCount=6, labelAngle=0)),
+                y=alt.Y("posts:Q", title=t("Sampled posts"), axis=alt.Axis(tickMinStep=1)),
+                tooltip=[alt.Tooltip("date:T", title=t("Trend date"), format="%Y-%m-%d"),
+                         alt.Tooltip("posts:Q", title=t("Sampled posts"))],
+            ).properties(height=180)
+            st.altair_chart(chart, use_container_width=True)
         if event.get("span"):
             st.caption(t("Showing {n} excerpts · {start} to {end}", n=len(event["evidence"]), start=event["span"][0], end=event["span"][1]))
         if event.get("percentile_note"):
