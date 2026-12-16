@@ -596,7 +596,9 @@ def chat(instructions, data, *, image_blocks=None):
 def topic_response(instructions, data):
     compact = " Write one short sentence per summary field. Cite brief exact excerpts."
     try:
-        return chat(instructions + compact, data)
+        response = chat(instructions + compact, data)
+        if isinstance(response, dict) and isinstance(response.get("events"), list):
+            return response
     except OutputTruncated:
         pass
     posts = data["posts"]
@@ -616,12 +618,11 @@ def topic_response(instructions, data):
             try:
                 reply = chat(instructions + compact + f" For this batch override all previous candidate counts: "
                              f"return at most {limit} events with at most 4 short exact quotations each.", subset)
-                events.extend(reply["events"][:limit])
-                break
+                if isinstance(reply, dict) and isinstance(reply.get("events"), list):
+                    events.extend(reply["events"][:limit])
+                    break
             except OutputTruncated:
                 continue
-    if not events:
-        raise ValueError("No complete candidates were returned after retrying in smaller batches.")
     return {"events": events}
 
 
@@ -833,7 +834,13 @@ def analyze(posts, timings=None):
     source_metric_counts = {source: len(scores) for source, scores in metrics_by_source.items()}
     events = []
     for event in answer["events"]:
-        texts = {k: event[k].strip() for k in ("title", "demand", "sentiment", "angle")}
+        if not isinstance(event, dict):
+            continue
+        texts = {key: str(event.get(key) or "").strip() for key in ("title", "demand", "sentiment", "angle")}
+        if not texts["title"] or not texts["angle"]:
+            continue
+        for key in ("demand", "sentiment"):
+            texts[key] = texts[key] or "Unverified"
         localized = {f"{key}_zh": str(event.get(f"{key}_zh") or texts[key]).strip()
                      for key in ("title", "demand", "sentiment", "angle")}
         request_type = event.get("request_type", "none" if texts["demand"].casefold() in {
@@ -841,15 +848,19 @@ def analyze(posts, timings=None):
         if request_type not in {"explicit", "inferred", "none"}:
             request_type = "none"
         checked = {}
-        for ref in event["evidence"]:
+        references = event.get("evidence")
+        for ref in references if isinstance(references, list) else []:
+            if not isinstance(ref, dict) or not isinstance(ref.get("id"), (str, int)):
+                continue
             post = indexed.get(ref["id"])
-            snippet = ref["quote"].strip()
+            snippet = str(ref.get("quote") or "").strip()
             if post and snippet and snippet in post["text"]:
                 checked[post["id"]] = {**post, "quote": snippet}
         if checked and all(texts.values()):
             evidence_text = "\n".join(post["quote"] for post in checked.values()).casefold()
             topic_terms = []
-            for raw_term in event.get("topic_terms", []):
+            terms = event.get("topic_terms")
+            for raw_term in terms if isinstance(terms, list) else []:
                 term = str(raw_term).strip().lstrip("#")
                 if 1 < len(term) <= 48 and term.casefold() in evidence_text and term not in topic_terms:
                     topic_terms.append(term)
@@ -981,7 +992,7 @@ def analyze(posts, timings=None):
                            "A shared character, year or generic theme alone is insufficient.", descriptors)
         except ValueError:
             verdict = {}
-        families = merge_reviewed(families, verdict.get("groups", []))
+        families = merge_reviewed(families, verdict.get("groups", []) if isinstance(verdict, dict) else [])
     expanded = []
     for event in families:
         terms = list(dict.fromkeys(event.get("topic_terms", [])))
@@ -1005,29 +1016,53 @@ def analyze(posts, timings=None):
     if editorial_count < 8:
         # Fill from distinct, substantive original leads outside existing memberships.
         used_ids = {row["id"] for event in families for row in event["member_times"]}
-        used_terms = {str(term).casefold() for event in families for term in event.get("topic_terms", [])}
         used_videos = {video(post) for event in families for post in event["evidence"]}
         seen_text = set()
         ranked_posts = sorted(full_window, key=lambda post: (
             (post.get("lang") or "").startswith("zh"), post.get("engagement_percentile") or 0,
             post["published"]), reverse=True)
-        for post in ranked_posts:
+        options = [post for post in ranked_posts if post["id"] not in used_ids and
+                   len(post["text"].strip()) >= 16 and not fanwork_post(post)][:80]
+        proposals = {}
+        if options:
+            try:
+                response = chat(
+                    'Return {"topics":[{"id":1,"title":"English headline","title_zh":"简体中文选题","angle":"English angle","angle_zh":"中文切入角度"}]}. '
+                    'Find up to eight distinct substantive game topics grounded in the supplied original posts. '
+                    'Skip jokes, reactions without concrete context, fan works and topics already covered. '
+                    'Write an actionable editorial headline, never copy a comment or use an emoji.',
+                    {"covered": [event["title"] for event in families],
+                     "posts": [{"id": post["id"], "text": post["text"][:350],
+                                "video_title": post.get("video_title")} for post in options]},
+                )
+                topics = response.get("topics", []) if isinstance(response, dict) else []
+                if isinstance(topics, list):
+                    proposals = {item["id"]: item for item in topics if isinstance(item, dict)
+                                 and isinstance(item.get("id"), (str, int))}
+            except ValueError:
+                pass
+        used_titles = {event.get("title_zh", event["title"]).casefold() for event in families}
+        for post in options:
             if editorial_count >= 8:
                 break
             body = " ".join(post["text"].split())
             video_id = video(post)
             if post["id"] in used_ids or len(body) < 16 or body.casefold() in seen_text:
                 continue
-            tags = {tag.casefold() for tag in post_hashtags(post)}
-            tags -= GENERIC_HASHTAGS | {tag.casefold() for tag in GAMES[post["game"]]["tags"]}
-            if fanwork_post(post) or (video_id and video_id in used_videos):
+            if video_id and video_id in used_videos:
                 continue
-            term = min(tags - used_terms, key=lambda tag: (-len(tag), tag), default="")
-            title = f"#{term}" if term else body[:72] + ("…" if len(body) > 72 else "")
+            proposal = proposals.get(post["id"], {})
+            title, title_zh, angle, angle_zh = [str(proposal.get(key) or "").strip()
+                                                  for key in ("title", "title_zh", "angle", "angle_zh")]
+            if (not all((title, title_zh, angle, angle_zh)) or title_zh.casefold() in used_titles
+                    or any(name.casefold() in body.casefold() or re.search(r"[\U0001F300-\U0001FAFF~]", name)
+                           for name in (title, title_zh))):
+                continue
+            used_titles.add(title_zh.casefold())
             quote = post["text"].strip()[:160]
             post_evidence = dict(post, quote=quote)
-            lead = dict(title=title, title_zh=title, kind="single", demand=quote, sentiment="Unverified",
-                        angle=title, topic_terms=[term] if term else [], request_type="none", source_type="unknown",
+            lead = dict(title=title, title_zh=title_zh, kind="single", demand="Unverified", sentiment="Unverified",
+                        angle=angle, angle_zh=angle_zh, topic_terms=[], request_type="none", source_type="unknown",
                         event_type="other", material_availability="unknown", attribution="unclear",
                         hot_post_qualified=False, fanwork_dominated=False, member_times=[post],
                         member_count=1, context_ids=[], evidence=[post_evidence],
@@ -1036,7 +1071,6 @@ def analyze(posts, timings=None):
                         span=[post["published"][:10]] * 2)
             families.append(lead)
             editorial_count += 1
-            used_terms.update(tags)
             used_videos.add(video_id)
             seen_text.add(body.casefold())
     from statistics import median
@@ -1072,7 +1106,7 @@ def analyze(posts, timings=None):
         except ValueError:
             edits = {}
         for i, item in needs_edit.items():
-            title = edits.get(i)
+            title = edits.get(i) if isinstance(edits, dict) else None
             if isinstance(title, str) and re.search(r"[一-鿿]", title) and not re.search(r"[ぁ-ヿ]", title):
                 item["title_zh"] = title.strip()
     from event_families import canonical_names
