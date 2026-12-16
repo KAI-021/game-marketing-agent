@@ -7,6 +7,7 @@ import re
 import sqlite3
 import time
 from calendar import monthrange
+from collections import Counter
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
@@ -648,6 +649,20 @@ def annotate_event(event):
     event["material_score"] = {"in_game_capture": 2, "official_assets": 1}.get(event["material_availability"], 0)
     if event["event_type"] in {"esports", "fanwork"}:
         event["material_score"] = 0
+    title_text = " ".join(str(event.get(field, "")) for field in ("title", "title_zh", "angle", "angle_zh"))
+    anchor_priority = 0
+    if re.search(r"分歧点|分歧者|分歧點|分岐点|point of divergence", title_text, re.I):
+        anchor_priority = 4
+    elif event.get("event_type") in {"official_update", "collaboration"}:
+        anchor_priority = 2
+    event["score_breakdown"] = {
+        "heat": 3 if event["hot_post_qualified"] else event["tier"],
+        "growth": 2 if event["daily_stage"] == "Rising in sample" else 0,
+        "material": event["material_score"],
+        "type": 2 if event["event_type"] in {"official_update", "collaboration"} else 0,
+        "anchor": anchor_priority,
+    }
+    event["rank_score"] = sum(event["score_breakdown"].values())
 
 
 def analyze(posts, timings=None):
@@ -876,6 +891,12 @@ def analyze(posts, timings=None):
                 attribution = "unclear"
             if official_title_match:
                 attribution = "official_trigger"
+                if event_type in {"creator", "other"}:
+                    event_type = "official_update"
+                if material_availability in {"unknown", "player_created"}:
+                    material_availability = "official_assets"
+            elif official_titles and event_type == "official_update" and material_availability in {"unknown", "player_created"}:
+                material_availability = "official_assets"
             elif attribution == "official_trigger" and not any(
                     post.get("origin") == "official" or post.get("source_type") == "official"
                     for post in evidence_posts):
@@ -937,6 +958,23 @@ def analyze(posts, timings=None):
         except ValueError:
             verdict = {}
         families = merge_reviewed(families, verdict.get("groups", []))
+    expanded = []
+    for event in families:
+        terms = list(dict.fromkeys(event.get("topic_terms", [])))
+        if event.get("member_count", 0) >= 30:
+            for term in terms:
+                if len(str(term)) < 3 or str(term).casefold() in {"genshin", "identity v", "identityv", "version"}:
+                    continue
+                rows = [row for row in event.get("member_times", []) if str(term).casefold() in str(row.get("text", "")).casefold()]
+                if len(rows) < 4 or len(rows) >= event["member_count"] * .9:
+                    continue
+                child = {**event, "title": f"{event['title']} · {term}", "title_zh": f"{event.get('title_zh', event['title'])} · {term}",
+                         "member_times": rows, "member_count": len(rows), "evidence": rows[:4],
+                         "subtopic_of": event.get("title_zh", event["title"]), "kind": "topic"}
+                child["distinct_authors"] = len({(r.get("source"), r.get("instance"), r.get("author_id")) for r in rows if r.get("author_id")})
+                child["platform_count"] = len({r.get("source") for r in rows if r.get("source")})
+                expanded.append(child)
+    families.extend(expanded)
     if len(families) < 8:
         # Fill from distinct, substantive original leads outside existing memberships.
         used_ids = {row["id"] for event in families for row in event["member_times"]}
@@ -972,6 +1010,10 @@ def analyze(posts, timings=None):
     digest = dict(events=len(sizes), singles=sizes.count(1), median=median(sizes) if sizes else 0,
                   cross=sum(e["platform_count"] >= 2 for e in families))
     for event in families:
+        lang_counts = Counter(str(row.get("lang", "")).split(",", 1)[0].split("-", 1)[0].lower()
+                              for row in event.get("member_times", [])
+                              if row.get("lang") and not str(row["lang"]).startswith("und"))
+        event["language_summary"] = [(lang, count) for lang, count in lang_counts.most_common(3)] if event["member_count"] >= 10 else []
         event["distribution"] = digest
         annotate_event(event)
     for event in families:
@@ -983,7 +1025,7 @@ def analyze(posts, timings=None):
             event["selection_group"] = "Recommended"
     priority = {"Recommended": 2, "Weak signal": 1, "Community insight": 0}
     shortlist = sorted(families, key=lambda e: (
-        priority[e["selection_group"]], e["material_score"] > 0, e["distinct_authors"],
+        priority[e["selection_group"]], e.get("rank_score", 0), e["material_score"] > 0, e["distinct_authors"],
         e["daily_stage"] == "Rising in sample", e["member_count"], e["tier"],
         e["percentile_note"][1] if e.get("percentile_note") else 0), reverse=True)[:8]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)

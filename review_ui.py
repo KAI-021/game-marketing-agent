@@ -180,9 +180,11 @@ def render_topic_review(event, trend, formatter=None):
             st.caption(t("Trigger attribution · {value}", value=t(event["attribution"])))
         if event.get("content_label"):
             st.caption(t(event["content_label"]))
-        st.caption(t("Evidence breadth · {posts} posts · {authors} identified authors · {platforms} platforms · {languages} languages",
+        summary = event.get("language_summary", [])
+        language_text = " · ".join(f"{language} {count}" for language, count in summary) if summary else t("Not enough language evidence")
+        st.caption(t("Evidence breadth · {posts} posts · {authors} identified authors · {platforms} platforms · languages {languages}",
                      posts=event.get("member_count", len(event.get("evidence", []))), authors=event.get("distinct_authors", 0),
-                     platforms=event.get("platform_count", 0), languages=event.get("language_count", 0)))
+                     platforms=event.get("platform_count", 0), languages=language_text))
         if "context_ids" in event:
             st.caption(t("Body evidence: {direct} posts. Additional comments linked only by video title: {context}.",
                          direct=event["member_count"], context=len(event["context_ids"])))
@@ -190,6 +192,9 @@ def render_topic_review(event, trend, formatter=None):
             st.info(t("Use fan discussion for audience insight. Use cleared material for the video."))
         if "material_score" in event:
             st.caption(t("Production feasibility {score}/2", score=event["material_score"]))
+        if event.get("score_breakdown"):
+            parts = event["score_breakdown"]
+            st.caption(t("Ranking score · heat {heat} · growth {growth} · material {material} · type {type} · event anchor {anchor}", **parts))
         if event.get("daily"):
             st.caption(t("Daily discussion in the sample") + " · " + t(event["daily_stage"]))
             st.line_chart([{"date": day, "posts": count} for day, count in event["daily"].items()], x="date", y="posts", height=140)
