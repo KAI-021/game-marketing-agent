@@ -189,7 +189,7 @@ if node == "trends":
                     st.caption(t("{posts} posts · {platforms} platforms", posts=item.get("member_count", len(item["evidence"])),
                                  platforms=item.get("platform_count", 0)))
                     if "rank_score" in item:
-                        st.caption(t("Editorial score {score}", score=item["rank_score"]))
+                        st.caption(t("Editorial reference score {score}", score=item["rank_score"]))
         with details:
             event = events[selected]
             source_rows = {post["id"]: post for post in posts}
@@ -330,7 +330,7 @@ if node == "trends":
             st.write(f"{t(phase)} · {seconds:.2f} s")
     if events:
         with st.expander(t("How candidates are ordered")):
-            st.caption(t("Recommendations use editorial scores based on discussion volume, engagement, growth and production feasibility."))
+            st.caption(t("Ranking prioritizes direct discussion and measured engagement. The editorial reference score is a tie-breaker."))
             if p.GAMES[game].get("version_topics"):
                 version_topics = set(p.GAMES[game].get("version_topics", {}))
                 coverage_rows = {name: [0, 0, set(), 0] for name in version_topics}
@@ -347,7 +347,7 @@ if node == "trends":
                         coverage_rows[name][1] += 1
                 for name, (direct, context, authors, peak) in sorted(coverage_rows.items()):
                     st.caption(t("{name} · {direct} direct posts · {authors} accounts · {context} title-only links · peak observed interactions {peak}",
-                                 name=name, direct=direct, authors=len(authors), context=context, peak=peak))
+                                 name=t(name), direct=direct, authors=len(authors), context=context, peak=peak))
             if events[0].get("group_audit"):
                 st.caption(t("Grouping audit · {before} candidates, {after} event families, {pairs}/{total} pairs grouped together", **events[0]["group_audit"]))
             automatic = [item for item in events if "distribution" in item]

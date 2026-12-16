@@ -1096,12 +1096,14 @@ def analyze(posts, timings=None):
         event["selection_group"] = selection_group(event)
     priority = {"Recommended": 1, "Community insight": 0}
     ranked = sorted(families, key=lambda e: (
-        priority[e["selection_group"]], e.get("rank_score", 0), e["material_score"] > 0, e["distinct_authors"],
-        e["daily_stage"] == "Rising in sample", e["member_count"], e["tier"],
-        e["percentile_note"][1] if e.get("percentile_note") else 0), reverse=True)
+        priority[e["selection_group"]],
+        e["member_count"] >= 3 and e["distinct_authors"] >= 2,
+        e["hot_post_qualified"], e["distinct_authors"], e["member_count"],
+        e["daily_stage"] == "Rising in sample",
+        e["percentile_note"][1] if e.get("percentile_note") else 0,
+        e["rank_score"]), reverse=True)
     editorial = [event for event in ranked if event["selection_group"] != "Community insight"]
-    anchors = [event for event in editorial if event.get("editorial_anchor")][:3]
-    shortlist = anchors + [event for event in editorial if event not in anchors][:8-len(anchors)]
+    shortlist = editorial[:8]
     shortlist += [event for event in ranked if event["selection_group"] == "Community insight"][:2]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
