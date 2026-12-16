@@ -138,7 +138,7 @@ def combine(events, posts):
     families = defaultdict(list)
     contexts = defaultdict(set)
     for post in posts:
-        key = family(post, "text") or family(post, "video_title")
+        key = family(post, "text")
         title_key = family(post, "video_title")
         if title_key and key != title_key:
             contexts[title_key].add(post["id"])
@@ -177,6 +177,9 @@ def combine(events, posts):
         rows = list(members.values())
         if key in families:
             parent["title"] = f"{key[1]} {key[0]}"
+            if key[0] == "Christmas" and any(
+                    p.get("source") == "YouTube" and family(p, "video_title") == key for p in rows):
+                parent.update(event_type="official_update", attribution="official_trigger")
             parent["title_zh"] = f"{key[1]} 年" + {"Christmas": "圣诞活动", "IJL": " IJL 赛事", "First Kitchen": " First Kitchen 联动"}.get(key[0], key[0])
             if any(rule["name"] == key[0] for rule in GAME_RULES.get(key[2], {}).get("campaign_rules", [])):
                 parent["title_zh"] = key[0]
@@ -186,7 +189,7 @@ def combine(events, posts):
                       distinct_authors=len({(p["source"], p.get("instance"), p["author_id"]) for p in rows if p.get("author_id")}),
                       platform_count=len({p["source"] for p in rows}),
                       language_count=len({p["lang"].split(",")[0] for p in rows if not p["lang"].startswith("und")}),
-                      member_times=[{k:p.get(k) for k in ("source","id","post_id","origin","published","lang","instance","author_id","text","video_title")} for p in rows],
+                      member_times=[{k:p.get(k) for k in ("source","id","post_id","origin","published","lang","instance","author_id","text","video_title","url","likes","reposts","replies","quotes")} for p in rows],
                       span=(min(p["published"] for p in rows)[:10], max(p["published"] for p in rows)[:10]))
         peak = max((p for p in rows if p.get("engagement_percentile") is not None and
                     any(p.get(k) for k in ("likes","reposts","replies","quotes"))),

@@ -135,101 +135,11 @@ if node == "trends":
     coverage = p.evidence_coverage(game, window)
     counts = Counter(str(post["lang"]).split(",", 1)[0].split("-", 1)[0].lower()
                      for post in posts if post.get("lang") and not post["lang"].startswith("und"))
-    automatic_sources = {post["source"] for post in posts if post["origin"] == "automatic"}
-    language_names = {"ja": "Japanese", "en": "English", "zh": "Chinese", "zh-cn": "Chinese",
-                      "zh-tw": "Chinese", "zh-hans": "Chinese", "zh-hant": "Chinese"}
-    source_languages = {}
-    for post in posts:
-        primary_lang = post["lang"].split(",", 1)[0].strip().lower()
-        primary_lang = primary_lang.split("-", 1)[0]
-        language_label = language_names.get(primary_lang, primary_lang or "und")
-        source_languages.setdefault(post["source"], Counter())[language_label] += 1
-    if source_languages:
-        for langs in source_languages.values():
-            rare = sum(count for lang, count in list(langs.items()) if count < 3 or lang.startswith("und"))
-            for lang in list(langs):
-                if langs[lang] < 3 or lang.startswith("und"):
-                    del langs[lang]
-            if rare:
-                langs[t("Other or undetermined")] += rare
-        st.caption(t("Language distribution by source · {distribution}", distribution=" · ".join(
-            f"{source}: " + ", ".join(f"{count} {t(lang)}" for lang, count in sorted(langs.items()))
-            for source, langs in sorted(source_languages.items()))))
-    with st.container(key="trend-metrics"):
-        metrics = st.columns(3)
-        metrics[0].metric(t("Captured posts in window"), coverage["total"])
-        metrics[1].metric(t("Automatic sources in sample"), len(automatic_sources))
-        top = counts.most_common(1)
-        metrics[2].metric(t("Largest language share"), f"{t(language_names.get(top[0][0], top[0][0]))} {top[0][1]/len(posts):.0%}" if top else "—")
+    sources_count = len({post["source"] for post in posts if post["origin"] == "automatic"})
+    last_collection = p.utc(history[0]["time"]).astimezone(p.BEIJING).strftime("%m-%d %H:%M") if history else "—"
+    st.caption(t("{sources} sources · {posts} posts · Last collection {time}",
+                 sources=sources_count, posts=len(posts), time=last_collection))
     if posts:
-        st.caption(t("Language shares") + " · " + " / ".join(f"{t(language_names[code])} {counts[code]/len(posts):.1%}" for code in ("ja", "en", "zh")))
-        st.caption(t("Source shares") + " · " + " / ".join(f"{src} {n/len(posts):.1%}" for src,n in Counter(pst["source"] for pst in posts).most_common()))
-    if coverage["total"]:
-        first, last = (p.utc(coverage[key]).astimezone(p.BEIJING).strftime("%Y-%m-%d %H:%M")
-                       for key in ("earliest", "latest"))
-        st.caption(t("Full window · {first} to {last} · {total} posts", first=first, last=last, total=len(posts)))
-    else:
-        st.caption(t("No captured posts fall within this window."))
-    with st.expander(t("Collection status and timestamps"), expanded=bool(result or state.get("youtube_probe"))):
-        if st.button(t("Test YouTube connection"), key=f"youtube-probe-{game}"):
-            with st.spinner(t("Testing access to public YouTube comments")):
-                state["youtube_probe"] = p.probe_youtube(game)
-        if probe := state.get("youtube_probe"):
-            if probe["detail"]:
-                st.warning(t("YouTube connection check failed · {reason}", reason=t(probe["detail"])))
-            else:
-                st.success(t("Connected to YouTube · {count} comments returned. The probe did not save comments.",
-                             count=probe["count"]))
-        if result:
-            st.dataframe([{"Source": source, "Status": t(status), "Received": count, "Details": t(details)}
-                          for source, status, count, details in result],
-                         hide_index=True, column_config=labels_for("Source", "Status", "Received", "Details"))
-        if history:
-            st.dataframe(history[:20], hide_index=True, column_config=labels_for("source", "status", "count", "time"))
-    with st.expander(t("Data quality and hourly counts")):
-        quality = summarize(game)
-        st.caption(t("Times are in Beijing. Counts reflect captured posts. The current hour is partial; zero indicates no captured posts."
-                   "The primary platform language tag is used. Promotional flags are heuristic. Bot labels are unavailable."))
-        st.dataframe([{
-            "Source": row["platform"],
-            "Priority": t("Primary candidate") if row["platform"] in p.SOURCES["primary_candidates"] else t("Supplemental"),
-            "Status": t(row["status"]), "Total samples": row["total"],
-            "Languages": str(row["language_labels"]), "Suspected promotion / total": (
-                f"{row['suspected_promotion']}/{row['total']}" if row["total"] else "—"),
-            "In-batch duplicates / received": (
-                f"{row['batch_duplicates']}/{row['last_batch_received']}"
-                if row["batch_duplicates"] is not None and row["last_batch_received"] else "—"),
-            "Instance": ", ".join(row["instances"]),
-        } for row in quality], hide_index=True,
-            column_config=labels_for("Source", "Priority", "Status", "Total samples", "Languages",
-                                     "Suspected promotion / total", "In-batch duplicates / received", "Instance"))
-        hour = t("Hour")
-        hour_rows = [{hour: slot, **{row["platform"]: row["per_hour"][slot] for row in quality}}
-                     for slot in quality[0]["per_hour"]]
-        available = [row["platform"] for row in quality if row["total"]]
-        if available:
-            blue_series = ["#315F9E", "#78AAD8", "#497EB4", "#A2C8EA"]
-            st.line_chart([{key: row[key] for key in [hour, *available]} for row in hour_rows],
-                          x=hour, y=available, color=blue_series[:len(available)])
-        st.dataframe(hour_rows, hide_index=True)
-    if posts:
-        if excluded_posts:
-            st.caption(t("Relevance filter · {kept} posts retained and {excluded} excluded from topic analysis; source records remain available below.",
-                         kept=len(analysis_posts), excluded=len(excluded_posts)))
-        with st.expander(t("Source evidence and rules baseline")):
-            page = int(st.number_input(t("Source page (100 posts)"), min_value=1, max_value=max(1,(len(posts)+99)//100), value=1, key=f"source-page-{game}-{age}-{len(posts)}"))
-            st.dataframe([{k: row[k] for k in ("id", "source", "lang", "published", "text", "url")}
-                          | {"instance": row["instance"], "likes": row.get("likes"),
-                             "reposts": row.get("reposts"), "replies": row.get("replies")}
-                          for row in posts[(page-1)*100:page*100]], hide_index=True,
-                         column_config={**labels_for("id", "source", "lang", "published", "text", "instance"),
-                                        **labels_for("likes", "reposts", "replies"),
-                                        "url": st.column_config.LinkColumn(t("Original post"))})
-            if st.checkbox(t("Compare near-duplicate texts")):
-                groups = p.baseline(analysis_posts)
-                st.write(t("The rules baseline produced {total} groups and merged {merged} groups.",
-                           total=len(groups), merged=sum(len(group) > 1 for group in groups)))
-                st.json([group for group in groups if len(group) > 1])
         if not analysis_posts:
             st.warning(t("No posts passed the game-relevance filter. Check aliases or source queries before analyzing."))
         if analysis_posts and st.button(t("Analyze and suggest topics"), type="primary", icon=":material/auto_awesome:", key=f"analyze-{game}"):
@@ -246,47 +156,173 @@ if node == "trends":
     events = (state.get("events", []) if state.get("event_window") == age and
               state.get("event_revision") == HOT_TOPIC_REVISION else [])
     if events:
-        def candidate_label(i):
-            item = events[i]
-            return t("{title} · {count} posts · {heat} · {type}",
-                     title=localized_event_title(item), count=item.get("member_count", len(item["evidence"])),
-                     heat=t(p.selection_group(item)), type=t(item.get("event_type", "other")))
-        labels = [candidate_label(i) for i in range(len(events))]
-        duplicate_counts = Counter(labels)
-        labels = [f"{label} ({i+1})" if duplicate_counts[label] > 1 else label for i, label in enumerate(labels)]
-        choice = st.selectbox(t("Topic candidate"), labels, key=f"candidate-{game}-{cache_key}")
-        selected = labels.index(choice)
-        event = events[selected]
-        kind = {"event": "Possible shared event", "topic": "Discussion theme", "single": "Single-post lead"}.get(
-            event.get("kind"), "Manual candidate")
-        trend = p.trend_windows(event, history)
-        render_topic_review(event, trend, formatter=localized_event_field)
-        with st.container(key="topic-decision"):
-            language = st.session_state.get("interface-language", "zh")
-            angle = st.text_area(t("Edit the proposed angle"), height=110, value=localized_event_field(event, "angle"),
-                                  key=f"angle-{game}-{language}-{sha(event['title'].encode())[:10]}")
-            review_note = st.text_input(t("Review note (optional)"), key=f"review-note-{game}-{selected}")
-            approve, reject = st.columns([3, 1], gap="small")
-            if approve.button(t("Approve and open Script Writer"), type="primary", icon=":material/arrow_forward:", use_container_width=True, key=f"choose-{game}", disabled=not angle.strip()):
-                p.log_topic_decision(game, event, "approved", review_note)
-                for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
-                    state.pop(key, None)
-                approved_event = {**event, "angle": angle.strip()}
-                if language == "zh":
-                    approved_event["angle_zh"] = angle.strip()
-                    approved_event["angle_en"] = event.get("angle_en") or event["angle"]
+        sidebar, details = st.columns([1, 2], gap="medium")
+        active_key = f"active-topic-{game}-{cache_key}"
+        groups = ("Recommended", "Weak signal", "Community insight", "Manual candidate")
+        with sidebar:
+            visible_groups = [group for group in groups if any(p.selection_group(item) == group for item in events)]
+            group = st.radio(t("Topic candidate"), visible_groups, format_func=t, horizontal=True,
+                             key=f"candidate-group-{game}-{cache_key}", label_visibility="collapsed")
+            indices = [i for i, item in enumerate(events) if p.selection_group(item) == group]
+            parents = {events[i].get("title_zh") or events[i]["title"]: i for i in indices
+                       if not events[i].get("subtopic_of")}
+            indices.sort(key=lambda i: (parents.get(events[i].get("subtopic_of"), i),
+                                        bool(events[i].get("subtopic_of")), i))
+            selected = st.session_state.get(active_key)
+            if selected not in indices:
+                selected = indices[0]
+            for i in indices:
+                item = events[i]
+                with st.container(border=True):
+                    if item.get("subtopic_of"):
+                        st.caption(t("Part of {title}", title=item["subtopic_of"]))
+                    if st.button(localized_event_title(item), key=f"topic-card-{game}-{i}",
+                                 type="primary" if i == selected else "secondary", use_container_width=True):
+                        st.session_state[active_key] = i
+                        st.rerun()
+                    badges = [t(item.get("event_type", "other")), t(item.get("material_availability", "unknown"))]
+                    if item.get("attribution") == "official_trigger":
+                        badges.append(t("official_trigger"))
+                    st.caption(" · ".join(badges))
+                    st.caption(t("{posts} posts · {platforms} platforms", posts=item.get("member_count", len(item["evidence"])),
+                                 platforms=item.get("platform_count", 0)))
+                    if "rank_score" in item:
+                        st.caption(t("Editorial score {score}", score=item["rank_score"]))
+        with details:
+            event = events[selected]
+            source_rows = {post["id"]: post for post in posts}
+            event = {**event, "evidence": [
+                {**item, "url": item.get("url") or source_rows.get(item.get("id"), {}).get("url")}
+                for item in event["evidence"]
+            ]}
+            kind = {"event": "Possible shared event", "topic": "Discussion theme", "single": "Single-post lead"}.get(
+                event.get("kind"), "Manual candidate")
+            trend = p.trend_windows(event, history)
+            render_topic_review(event, trend, formatter=localized_event_field)
+            with st.container(key="topic-decision"):
+                language = st.session_state.get("interface-language", "zh")
+                angle = st.text_area(t("Edit the proposed angle"), height=110, value=localized_event_field(event, "angle"),
+                                      key=f"angle-{game}-{language}-{sha(event['title'].encode())[:10]}")
+                review_note = st.text_input(t("Review note (optional)"), key=f"review-note-{game}-{selected}")
+                approve, reject = st.columns([3, 1], gap="small")
+                if approve.button(t("Approve and open Script Writer"), type="primary", icon=":material/arrow_forward:", use_container_width=True, key=f"choose-{game}", disabled=not angle.strip()):
+                    p.log_topic_decision(game, event, "approved", review_note)
+                    for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
+                        state.pop(key, None)
+                    approved_event = {**event, "angle": angle.strip()}
+                    if language == "zh":
+                        approved_event["angle_zh"] = angle.strip()
+                        approved_event["angle_en"] = event.get("angle_en") or event["angle"]
+                    else:
+                        approved_event["angle_en"] = angle.strip()
+                        approved_event["angle_zh"] = event.get("angle_zh") or event["angle"]
+                    state.update(events=events, event_window=age, topic=approved_event,
+                                 approved_topic=copy.deepcopy(approved_event))
+                    st.session_state["workflow_node"] = "writer"
+                    st.rerun()
+                if reject.button(t("Reject candidate"), icon=":material/close:", use_container_width=True, key=f"reject-{game}"):
+                    p.log_topic_decision(game, event, "rejected", review_note)
+                    remaining = [item for i, item in enumerate(events) if i != selected]
+                    state["events"] = remaining
+                    st.rerun()
+    with st.container(key="data-health"):
+        st.subheader(t("Data health"), anchor=False)
+        automatic_sources = {post["source"] for post in posts if post["origin"] == "automatic"}
+        language_names = {"ja": "Japanese", "en": "English", "zh": "Chinese", "zh-cn": "Chinese",
+                          "zh-tw": "Chinese", "zh-hans": "Chinese", "zh-hant": "Chinese"}
+        source_languages = {}
+        for post in posts:
+            primary_lang = post["lang"].split(",", 1)[0].strip().lower()
+            primary_lang = primary_lang.split("-", 1)[0]
+            language_label = language_names.get(primary_lang, "Unidentified" if primary_lang.startswith("und") or not primary_lang else "Other")
+            source_languages.setdefault(post["source"], Counter())[language_label] += 1
+        if source_languages:
+            for langs in source_languages.values():
+                rare = sum(count for lang, count in list(langs.items()) if count < 3 or lang.startswith("und"))
+                for lang in list(langs):
+                    if langs[lang] < 3 or lang.startswith("und"):
+                        del langs[lang]
+                if rare:
+                    langs[t("Other or undetermined")] += rare
+            st.caption(t("Language distribution by source · {distribution}", distribution=" · ".join(
+                f"{source}: " + ", ".join(f"{count} {t(lang)}" for lang, count in sorted(langs.items()))
+                for source, langs in sorted(source_languages.items()))))
+        with st.container(key="trend-metrics"):
+            metrics = st.columns(3)
+            metrics[0].metric(t("Captured posts in window"), coverage["total"])
+            metrics[1].metric(t("Automatic sources in sample"), len(automatic_sources))
+            top = counts.most_common(1)
+            metrics[2].metric(t("Largest language share"), f"{t(language_names.get(top[0][0], top[0][0]))} {top[0][1]/len(posts):.0%}" if top else "—")
+        if posts:
+            st.caption(t("Language shares") + " · " + " / ".join(f"{t(language_names[code])} {counts[code]/len(posts):.1%}" for code in ("ja", "en", "zh")))
+            st.caption(t("Source shares") + " · " + " / ".join(f"{src} {n/len(posts):.1%}" for src,n in Counter(pst["source"] for pst in posts).most_common()))
+        if coverage["total"]:
+            first, last = (p.utc(coverage[key]).astimezone(p.BEIJING).strftime("%Y-%m-%d %H:%M")
+                           for key in ("earliest", "latest"))
+            st.caption(t("Full window · {first} to {last} · {total} posts", first=first, last=last, total=len(posts)))
+        else:
+            st.caption(t("No captured posts fall within this window."))
+        with st.expander(t("Collection status and timestamps"), expanded=bool(result or state.get("youtube_probe"))):
+            if st.button(t("Test YouTube connection"), key=f"youtube-probe-{game}"):
+                with st.spinner(t("Testing access to public YouTube comments")):
+                    state["youtube_probe"] = p.probe_youtube(game)
+            if probe := state.get("youtube_probe"):
+                if probe["detail"]:
+                    st.warning(t("YouTube connection check failed · {reason}", reason=t(probe["detail"])))
                 else:
-                    approved_event["angle_en"] = angle.strip()
-                    approved_event["angle_zh"] = event.get("angle_zh") or event["angle"]
-                state.update(events=events, event_window=age, topic=approved_event,
-                             approved_topic=copy.deepcopy(approved_event))
-                st.session_state["workflow_node"] = "writer"
-                st.rerun()
-            if reject.button(t("Reject candidate"), icon=":material/close:", use_container_width=True, key=f"reject-{game}"):
-                p.log_topic_decision(game, event, "rejected", review_note)
-                remaining = [item for i, item in enumerate(events) if i != selected]
-                state["events"] = remaining
-                st.rerun()
+                    st.success(t("Connected to YouTube · {count} comments returned. The probe did not save comments.",
+                                 count=probe["count"]))
+            if result:
+                st.dataframe([{"Source": source, "Status": t(status), "Received": count, "Details": t(details)}
+                              for source, status, count, details in result],
+                             hide_index=True, column_config=labels_for("Source", "Status", "Received", "Details"))
+            if history:
+                st.dataframe(history[:20], hide_index=True, column_config=labels_for("source", "status", "count", "time"))
+        with st.expander(t("Data quality and hourly counts")):
+            quality = summarize(game)
+            st.caption(t("Times are in Beijing. Counts reflect captured posts. The current hour is partial; zero indicates no captured posts."
+                       "The primary platform language tag is used. Promotional flags are heuristic. Bot labels are unavailable."))
+            st.dataframe([{
+                "Source": row["platform"],
+                "Priority": t("Primary candidate") if row["platform"] in p.SOURCES["primary_candidates"] else t("Supplemental"),
+                "Status": t(row["status"]), "Total samples": row["total"],
+                "Languages": ", ".join(f"{t(language_names.get(code, 'Unidentified' if code.startswith('und') else 'Other'))} {count}" for code, count in row["language_labels"].items()), "Suspected promotion / total": (
+                    f"{row['suspected_promotion']}/{row['total']}" if row["total"] else "—"),
+                "In-batch duplicates / received": (
+                    f"{row['batch_duplicates']}/{row['last_batch_received']}"
+                    if row["batch_duplicates"] is not None and row["last_batch_received"] else "—"),
+                "Instance": ", ".join(row["instances"]),
+            } for row in quality], hide_index=True,
+                column_config=labels_for("Source", "Priority", "Status", "Total samples", "Languages",
+                                         "Suspected promotion / total", "In-batch duplicates / received", "Instance"))
+            hour = t("Hour")
+            hour_rows = [{hour: slot, **{row["platform"]: row["per_hour"][slot] for row in quality}}
+                         for slot in quality[0]["per_hour"]]
+            available = [row["platform"] for row in quality if row["total"]]
+            if available:
+                series_colors = ["#315F9E", "#B45309", "#047857", "#9333EA"]
+                st.line_chart([{key: row[key] for key in [hour, *available]} for row in hour_rows],
+                              x=hour, y=available, color=series_colors[:len(available)])
+            with st.expander(t("Hourly data table")):
+                st.dataframe(hour_rows, hide_index=True)
+        if posts:
+            if excluded_posts:
+                st.caption(t("Relevance filter · {kept} posts retained and {excluded} excluded from topic analysis; source records remain available below.",
+                             kept=len(analysis_posts), excluded=len(excluded_posts)))
+            with st.expander(t("Source evidence and rules baseline")):
+                page = int(st.number_input(t("Source page (100 posts)"), min_value=1, max_value=max(1,(len(posts)+99)//100), value=1, key=f"source-page-{game}-{age}-{len(posts)}"))
+                st.dataframe([{k: row[k] for k in ("id", "source", "lang", "published", "text", "url")}
+                              | {"instance": row["instance"], "likes": row.get("likes"),
+                                 "reposts": row.get("reposts"), "replies": row.get("replies")}
+                              for row in posts[(page-1)*100:page*100]], hide_index=True,
+                             column_config={**labels_for("id", "source", "lang", "published", "text", "instance"),
+                                            **labels_for("likes", "reposts", "replies"),
+                                            "url": st.column_config.LinkColumn(t("Original post"))})
+                if st.checkbox(t("Compare near-duplicate texts")):
+                    groups = p.baseline(analysis_posts)
+                    st.write(t("The rules baseline produced {total} groups and merged {merged} groups.",
+                               total=len(groups), merged=sum(len(group) > 1 for group in groups)))
+                    st.json([group for group in groups if len(group) > 1])
     with st.expander(t("Processing times")):
         for phase, seconds in (timings | state.get("phase_times", {})).items():
             st.write(f"{t(phase)} · {seconds:.2f} s")

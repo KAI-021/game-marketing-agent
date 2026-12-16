@@ -646,7 +646,7 @@ def annotate_event(event):
     event["daily"] = {str(day): n for day, n in zip(days, daily)}
     prior, recent = sum(daily[-6:-3]), sum(daily[-3:])
     stage = "Sparse observations"
-    if prior + recent >= 3:
+    if prior + recent >= 8 and event["distinct_authors"] >= 3 and sum(bool(day) for day in daily[-6:]) >= 3:
         stage = "Stable in sample"
         if recent - prior >= max(2, prior * .3):
             stage = "Rising in sample"
@@ -666,7 +666,8 @@ def annotate_event(event):
     elif event.get("event_type") in {"official_update", "collaboration"}:
         anchor_priority = 2
     event["score_breakdown"] = {
-        "heat": 3 if event["hot_post_qualified"] else event["tier"],
+        "evidence": min(8, max(0, event["member_count"]).bit_length()),
+        "heat": 3 if event["hot_post_qualified"] else int(strong),
         "growth": 2 if event["daily_stage"] == "Rising in sample" else 0,
         "material": event["material_score"],
         "type": 2 if event["event_type"] in {"official_update", "collaboration"} else 0,
@@ -678,7 +679,15 @@ def annotate_event(event):
 def analyze(posts, timings=None):
     timings = timings if timings is not None else {}
     started = time.perf_counter()
-    full_window = posts
+    def carries_player_text(post):
+        title = (post.get("video_title") or "").strip().casefold()
+        body = re.sub(r"https?://\S+|#[\w-]+", "", post["text"]).strip().casefold()
+        return bool(body) and body != title
+
+    full_window = [post for post in posts if carries_player_text(post)]
+    if not full_window:
+        return []
+    posts = full_window
     posts = balanced_sample(posts)
     metrics_by_source = {}
     for post in posts:
@@ -797,7 +806,10 @@ def analyze(posts, timings=None):
         '"topic_terms":["verbatim name from cited post"], "marketing_fit":"high|medium|low", '
         '"source_type":"player|official|creator|unknown", '
         '"heat_label":"Hot discussion|Early lead|Official announcement|Not a hot topic", '
-        '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. '
+         '"claim_refs":{"demand":[1],"sentiment":[1]}, '
+         '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. '
+         'For each demand or sentiment claim cite the IDs whose exact excerpts directly support it. '
+         'A trailer title, hashtag list or promotional repost alone cannot support a player opinion. '
         'When supported, include at least eight different editorial subjects, using distinct single-post leads if needed. '
         'Include evidence references for all clearly related posts in each topic, not only one representative example. '
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
@@ -927,6 +939,7 @@ def analyze(posts, timings=None):
             else:
                 heat_label = "Early lead"
             events.append({**texts, **localized, "request_type": request_type,
+                           "claim_refs": event.get("claim_refs") if isinstance(event.get("claim_refs"), dict) else {},
                            "topic_terms": topic_terms,
                            "kind": kind, "source_type": source_type,
                            "event_type": event_type,
@@ -984,6 +997,7 @@ def analyze(posts, timings=None):
                          "subtopic_of": event.get("title_zh", event["title"]), "kind": "topic"}
                 child["distinct_authors"] = len({(r.get("source"), r.get("instance"), r.get("author_id")) for r in rows if r.get("author_id")})
                 child["platform_count"] = len({r.get("source") for r in rows if r.get("source")})
+                child.update(claim_refs={}, angle=child["title"], angle_zh=child["title_zh"])
                 expanded.append(child)
     families.extend(expanded)
     if len(families) < 8:

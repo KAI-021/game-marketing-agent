@@ -119,6 +119,11 @@ def event_text(event, field):
 def source_actions(post):
     """Preserve the comment permalink and expose its parent video separately."""
     url = str(post.get("url", ""))
+    if not post.get("url") and post.get("source") == "Bluesky":
+        uri = urlparse(str(post.get("post_id") or ""))
+        collection, _, key = uri.path.strip("/").partition("/")
+        if uri.scheme == "at" and uri.netloc and collection == "app.bsky.feed.post" and key:
+            url = f"https://bsky.app/profile/{uri.netloc}/post/{key}"
     parsed = urlparse(url)
     if parsed.scheme not in {"https", "http"} or not parsed.hostname:
         return None
@@ -181,7 +186,12 @@ def render_topic_review(event, trend, formatter=None):
         if event.get("content_label"):
             st.caption(t(event["content_label"]))
         summary = event.get("language_summary", [])
-        language_text = " · ".join(f"{language} {count}" for language, count in summary) if summary else t("Not enough language evidence")
+        language_names = {"ja": "Japanese", "en": "English", "zh": "Chinese"}
+        language_counts = {}
+        for language, count in summary:
+            label = language_names.get(language, "Other")
+            language_counts[label] = language_counts.get(label, 0) + count
+        language_text = " / ".join(f"{t(language)} {count}" for language, count in language_counts.items()) or t("Insufficient evidence")
         st.caption(t("Evidence breadth · {posts} posts · {authors} identified authors · {platforms} platforms · languages {languages}",
                      posts=event.get("member_count", len(event.get("evidence", []))), authors=event.get("distinct_authors", 0),
                      platforms=event.get("platform_count", 0), languages=language_text))
@@ -193,8 +203,9 @@ def render_topic_review(event, trend, formatter=None):
         if "material_score" in event:
             st.caption(t("Production feasibility {score}/2", score=event["material_score"]))
         if event.get("score_breakdown"):
-            parts = event["score_breakdown"]
-            st.caption(t("Ranking score · heat {heat} · growth {growth} · material {material} · type {type} · event anchor {anchor}", **parts))
+            parts = {"evidence": 0, **event["score_breakdown"]}
+            with st.expander(t("Score breakdown")):
+                st.caption(t("Evidence {evidence}/8 · heat {heat}/3 · growth {growth}/2 · material {material}/2 · type {type}/2 · event anchor {anchor}/4", **parts))
         if event.get("daily"):
             st.caption(t("Daily discussion in the sample") + " · " + t(event["daily_stage"]))
             import altair as alt
@@ -246,11 +257,21 @@ def render_topic_review(event, trend, formatter=None):
             st.markdown(f'<div class="topic-hashtags">{chips}</div>', unsafe_allow_html=True)
         else:
             st.caption(t("No hashtags were captured for these source posts; the theme was grouped from post content."))
-        summary, signal = st.columns([2.1, 1], gap="large")
-        with summary:
-            field(t(request_label), text(event, "demand"))
-            field(t("Sentiment"), text(event, "sentiment"))
+        evidence_numbers = {post["id"]: i for i, post in enumerate(event.get("evidence", []), 1) if "id" in post}
+        demand, sentiment, angle = st.columns(3)
+        for column, label, name in ((demand, request_label, "demand"), (sentiment, "Sentiment", "sentiment")):
+            with column:
+                references = event.get("claim_refs", {}).get(name, [])
+                numbers = [evidence_numbers[ref] for ref in references if isinstance(ref, (str, int)) and ref in evidence_numbers] if isinstance(references, list) else []
+                if numbers or event.get("method") == "manual":
+                    field(t(label), text(event, name))
+                    if numbers:
+                        st.caption(t("Supporting excerpts {numbers}", numbers=", ".join(map(str, sorted(set(numbers))))))
+                else:
+                    field(t(label), t("Insufficient evidence"))
+        with angle:
             field(t("Angle"), text(event, "angle"))
+        signal = st.container()
         with signal, st.container(key="topic-signal"):
             st.markdown(f'<div class="signal-name">{escape(t("Lifecycle"))}</div>'
                         f'<div class="signal-value">{escape(t(trend["status"]))}</div>'
@@ -260,8 +281,7 @@ def render_topic_review(event, trend, formatter=None):
                         f'<div class="signal-count">{escape(str(trend["latest_24h"]))}'
                         f'<small>{escape(t("Latest 24 hours"))}</small></div></div>', unsafe_allow_html=True)
             st.caption(t(trend["reason"]))
-    with st.container(key="topic-evidence"):
-        st.subheader(t("Source evidence"), anchor=False)
+    with st.expander(t("Source evidence")):
         evidence_sources = {post.get("source") for post in event.get("evidence", [])}
         if "YouTube" in evidence_sources:
             st.info(t("YouTube evidence means player comments under videos from the configured channels; it is not an official post."))
