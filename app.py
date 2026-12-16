@@ -17,7 +17,7 @@ from agent_board import AGENTS, workflow_graph
 from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
-from hook_presets import PRESETS, selected_preset
+from hook_presets import PATTERNS, TYPE_LABELS, generate_hooks, infer_type, selected_preset
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
 from media_workspace import show as show_media_library, upload_source
 from quality import summarize
@@ -160,7 +160,7 @@ if node == "trends":
         if events or state.get("analysis_time"):
             sidebar, details = st.columns([1, 2], gap="medium")
             active_key = f"active-topic-{game}-{cache_key}"
-            groups = ("Recommended", "Observation", "Community insight", "Manual candidate")
+            groups = ("Recommended", "Community insight", "Manual candidate")
             with sidebar:
                 editorial = [i for i, item in enumerate(events) if p.selection_group(item) == "Recommended"]
                 st.caption(t("{count} topics meet the recommendation threshold", count=min(8, len(editorial))))
@@ -204,18 +204,6 @@ if node == "trends":
                                      platforms=item.get("platform_count", 0)))
                         if "rank_score" in item:
                             st.caption(t("Recommendation score {score}", score=item.get("recommendation_score", item["rank_score"])))
-                if group == "Recommended":
-                    observations = [i for i, item in enumerate(events) if p.selection_group(item) == "Observation"]
-                    supplementary = observations[:8 - len(indices)]
-                    if supplementary:
-                        st.markdown(f"**{t('Observation')}**")
-                    for i in supplementary:
-                        with st.container(border=True):
-                            if st.button(localized_event_title(events[i]), key=f"observation-card-{game}-{i}",
-                                         use_container_width=True):
-                                st.session_state[active_key] = i
-                                selected = i
-                            st.caption(t("Early lead · insufficient evidence for recommendation"))
             if selected is None:
                 details.info(t("There is no supported topic to review for this selection."))
             if selected is not None:
@@ -242,7 +230,7 @@ if node == "trends":
                                               key=f"angle-{game}-{language}-{sha(event['title'].encode())[:10]}")
                         review_note = st.text_input(t("Review note (optional)"), key=f"review-note-{game}-{selected}")
                         approve, reject = st.columns([3, 1], gap="small")
-                        if approve.button(t("Approve and open Script Writer"), type="primary", icon=":material/arrow_forward:", use_container_width=True, key=f"choose-{game}", disabled=not angle.strip()):
+                        if approve.button(t("Approve and choose opening"), type="primary", icon=":material/arrow_forward:", use_container_width=True, key=f"choose-{game}", disabled=not angle.strip()):
                             p.log_topic_decision(game, event, "approved", review_note)
                             for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
                                 state.pop(key, None)
@@ -260,7 +248,12 @@ if node == "trends":
                                 approved_event["angle_zh"] = event.get("angle_zh") or event["angle"]
                             state.update(events=events, event_window=age, topic=approved_event,
                                          approved_topic=copy.deepcopy(approved_event))
-                            st.session_state["workflow_node"] = "writer"
+                            state.pop("hook_options", None)
+                            state.pop("hook_options_type", None)
+                            state.pop("chosen_hook", None)
+                            st.session_state.pop(f"hook-type-{game}", None)
+                            st.session_state.pop(f"selected-hook-{game}", None)
+                            st.session_state["workflow_node"] = "hooks"
                             st.rerun()
                         if reject.button(t("Reject candidate"), icon=":material/close:", use_container_width=True, key=f"reject-{game}"):
                             p.log_topic_decision(game, event, "rejected", review_note)
@@ -304,6 +297,12 @@ if node == "trends":
         if state.get("topic"):
             st.success(t("Approved topic · {title}", title=localized_event_title(state["topic"])))
     with health_tab:
+        observation_events = [item for item in events if p.selection_group(item) == "Observation"]
+        if observation_events:
+            with st.expander(t("Insufficient-evidence leads")):
+                st.caption(t("These leads do not occupy recommendation slots."))
+                for item in observation_events:
+                    st.write(localized_event_title(item))
         with st.container(key="data-health"):
             st.subheader(t("Data health"), anchor=False)
             st.caption(t("Runtime version · {version}", version=HOT_TOPIC_REVISION))
@@ -431,26 +430,44 @@ if node == "trends":
                                  insight=counts["Community insight"]))
 
 elif node == "hooks":
-    if preset := PRESETS.get(game):
+    topic = state.get("topic")
+    if topic:
         with st.container(key="default-hook", border=True):
-            st.subheader(t("Default hook"))
-            st.markdown(f"**{t(preset['title'])}**")
-            st.write(f"“{preset['opening_line']}”")
-            st.caption(t("First three seconds"))
-            st.write(t(preset["first_three_seconds"]))
-            st.caption(t("What the opening promises"))
-            st.write(t(preset["payoff"]))
-            st.caption(t("A ready-to-use editorial template. Benchmark performance has not been measured."))
-            st.caption(t("Script Writer uses this automatically when no reference has been analyzed."))
-            if state.get("reference_library"):
-                state["prefer_hook_preset"] = st.checkbox(
-                    t("Use this hook even when reference analysis is available"),
-                    value=state.get("prefer_hook_preset", False), key=f"prefer-default-hook-{game}",
-                )
+            st.subheader(t("Opening hook"))
+            st.caption(t("Choose a sourced opening before drafting the storyboard. Experience patterns are unvalidated fallbacks."))
+            kind = st.selectbox(t("Topic type"), list(TYPE_LABELS),
+                                index=list(TYPE_LABELS).index(infer_type(topic)),
+                                format_func=lambda item: t(TYPE_LABELS[item]), key=f"hook-type-{game}")
+            if state.get("hook_options_type") != kind:
+                state.pop("hook_options", None)
+                state.pop("chosen_hook", None)
+            st.caption(t("Available structures: {names}", names=" · ".join(row[1] for row in PATTERNS[kind])))
+            if st.button(t("Generate evidence-based hooks"), type="primary", key=f"generate-hooks-{game}"):
+                try:
+                    state["hook_options"] = step(state, "Hook writer", lambda: generate_hooks(game, topic, kind))
+                    state["hook_options_type"] = kind
+                    state.pop("chosen_hook", None)
+                except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+                    report_error(exc)
+            options = state.get("hook_options", [])
+            if options:
+                selected_hook = st.radio(t("Choose an opening"), range(len(options)),
+                                         format_func=lambda i: options[i]["on_screen_text"],
+                                         key=f"selected-hook-{game}")
+                proposal = options[selected_hook]
+                st.markdown(f"**{t('On-screen text')}** · {proposal['on_screen_text']}")
+                st.markdown(f"**{t('First line')}** · {proposal['voiceover']}")
+                st.markdown(f"**{t('First shot')}** · {proposal['first_shot']}")
+                st.caption(t("Source post IDs: {ids}", ids=", ".join(map(str, proposal["evidence_ids"]))))
+                if st.button(t("Use this hook and open Script Writer"), type="primary", key=f"choose-hook-{game}"):
+                    state["chosen_hook"] = proposal
+                    st.session_state["workflow_node"] = "writer"
+                    st.rerun()
     st.subheader(t("Analyze a reference video"))
     files = st.file_uploader(t("Reference videos for analysis"), type=["mp4", "mov", "mkv", "webm"],
                              accept_multiple_files=True, key=f"reference-{game}")
-    st.caption(t("Up to five clips, 200 MB each and 500 MB per batch. Analysis samples the first 60 seconds."))
+    st.caption(t("Up to five clips, 200 MB each and 500 MB per batch. The opening is sampled closely and the first 180 seconds are scanned for pacing."))
+    st.caption(t("Upload only videos you have permission to analyze. A clip alone does not verify benchmark performance."))
     st.caption(t("Sampled frames and opening audio may be sent to the model provider."))
     valid_batch = len(files) <= 5 and sum(file.size for file in files) <= MAX_BATCH_BYTES
     valid_batch = valid_batch and all(0 < file.size <= MAX_REFERENCE_BYTES for file in files)
@@ -465,19 +482,23 @@ elif node == "hooks":
             if link and (parsed.scheme != "https" or not parsed.hostname):
                 st.warning(t("Use an HTTPS source link for {filename}.", filename=file.name))
                 valid_batch = False
-            references_to_analyze.append((file, link))
+            views = st.number_input(t("Views for {filename} (optional)", filename=file.name), min_value=0,
+                                    value=0, key=f"reference-views-{game}-{index}-{file.name}")
+            average = st.number_input(t("Account average views (optional)"), min_value=0,
+                                      value=0, key=f"reference-average-{game}-{index}-{file.name}")
+            references_to_analyze.append((file, link, views or None, average or None))
     if st.button(t("Analyze hook, pacing, and captions"), type="primary", icon=":material/auto_awesome:", key=f"inspect-{game}",
                  disabled=not files or not valid_batch):
         library = state.setdefault("reference_library", {})
-        for file, link in references_to_analyze:
+        for file, link, views, average in references_to_analyze:
             content = file.getvalue()
-            signature = (sha(content), file.name, link)
+            signature = (sha(content), file.name, link, views, average)
             try:
                 breakdown = library.get(signature)
                 if breakdown is None:
                     with st.spinner(t("Analyzing {filename}", filename=file.name)):
                         breakdown = step(state, "Reference analysis agent",
-                                         lambda: inspect_reference(content, file.name, link))
+                                         lambda: inspect_reference(content, file.name, link, views, average))
                 library.pop(signature, None)
                 library[signature] = breakdown
                 if len(library) > 5:
@@ -500,6 +521,9 @@ elif node == "hooks":
         st.caption(t("Technique to reuse {technique}", technique=report["transfer"]))
         st.caption(t("Analysis limits {limits}. Reference performance has not been verified.",
                      limits=report["limitations"]))
+        if report.get("performance_verified"):
+            st.caption(t("Supplied views versus account average: {views} / {average}. These figures are user supplied and unverified.",
+                         views=report["views"], average=report["account_average"]))
         if report["opening_audio"]["text"]:
             st.caption(t("Opening transcript {text}", text=report["opening_audio"]["text"]))
         else:
@@ -519,12 +543,14 @@ else:
 
 if node == "writer":
     references = list(state.get("reference_library", {}).values())
-    preset = selected_preset(game, references, state.get("prefer_hook_preset", False))
+    preset = selected_preset(game, references, True, selected=state.get("chosen_hook"))
     if preset:
         st.caption(t("Opening template · {title}", title=t(preset["title"])))
     elif references:
         st.caption(t("Opening method · Analyzed references"))
-    if st.button(t("Generate storyboard and run checks"), type="primary", icon=":material/auto_awesome:", key=f"draft-{game}"):
+    if not preset:
+        st.info(t("Select an evidence-based opening in Hook Analyst first."))
+    if st.button(t("Generate storyboard and run checks"), type="primary", icon=":material/auto_awesome:", key=f"draft-{game}", disabled=not preset):
         try:
             with st.spinner(t("Generating the English storyboard")):
                 draft = step(state, "Writer and script review agents",
@@ -711,7 +737,7 @@ if node == "review":
                 note = st.text_input(t("Review note (optional)"), key=f"note-{signature}")
                 reviewed = st.checkbox(t("I reviewed the visuals, subtitles, narration, evidence, and credits for this version."),
                                        key=f"review-{signature}")
-                if reviewed and all_approved and all(row["asset"] in library_clips for row in current):
+                if reviewed and all_approved:
                     package = v.export_package(state["preview"][1], state["before"], current,
                                                draft["breakdown"], {row["asset"]: credits[row["asset"]]
                                                                   for row in current}, note, topic,
@@ -721,8 +747,6 @@ if node == "review":
                                                          "hook_preset": draft.get("hook_preset"),
                                                          "visual_matching": visual_audit})
                     st.download_button(t("Download MP4 and production record"), package, file_name="capstone-final.zip")
-                elif reviewed and any(row["asset"] not in library_clips for row in current):
-                    st.caption(t("Editorial cards are available in previews. Add source footage for final export."))
     if state.get("workflow_log"):
         with st.expander(t("Workflow run log")):
             st.dataframe(state["workflow_log"], hide_index=True,

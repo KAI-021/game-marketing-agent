@@ -9,7 +9,7 @@ from pipeline import chat, http
 from video import ffmpeg, ffmpeg_binary
 
 MAX_BYTES = 200 * 1024 * 1024
-SCAN_SECONDS = 60
+SCAN_SECONDS = 180
 
 
 def measure(path):
@@ -39,7 +39,7 @@ def asr_opening(path, has_audio):
     if not key:
         return {"status": "Transcription is not configured", "text": ""}
     try:
-        ffmpeg(["-i", path.name, "-t", "3", "-vn", "-ac", "1", "-ar", "16000",
+        ffmpeg(["-i", path.name, "-t", "6", "-vn", "-ac", "1", "-ar", "16000",
                 "-c:a", "pcm_s16le", "opening.wav"], path.parent)
         wav = (path.parent / "opening.wav").read_bytes()
         result = http("https://api.deepseek.com/v1/tools/asr", key=key,
@@ -51,7 +51,7 @@ def asr_opening(path, has_audio):
 
 
 def sample_frames(path, length):
-    positions = [0, .5, 1, 1.5, 2, 2.5]
+    positions = [round(i / 4, 2) for i in range(12)]
     positions.extend(
         sorted({round((length - .3) * fraction, 2) for fraction in (.22, .4, .58, .76, .95)} - set(positions))
     )
@@ -76,7 +76,7 @@ def sample_frames(path, length):
     return frames, images
 
 
-def inspect_reference(content, label, url=""):
+def inspect_reference(content, label, url="", views=None, account_average=None):
     if not content or len(content) > MAX_BYTES:
         raise ValueError("Reference media must be between one byte and 200 MB")
     with tempfile.TemporaryDirectory(prefix="capstone-ref-") as folder:
@@ -108,5 +108,7 @@ def inspect_reference(content, label, url=""):
         if key == "hook" and any(timestamps[frame] >= 3 for frame in item["frames"]):
             raise ValueError("Hook references a frame outside the first three seconds")
         item["seconds"] = [timestamps[frame] for frame in item["frames"]]
-    return {"reference": label, "url": url, **facts,
+    return {"reference": label, "url": url, "views": views,
+            "account_average": account_average,
+            "performance_verified": bool(views and account_average), **facts,
             **{key: result[key] for key in ("hook", "pace", "captions", "transfer", "limitations")}}

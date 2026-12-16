@@ -11,7 +11,7 @@ AGENTS = (
 )
 STEP_DETAILS = (
     "Collect discussion",
-    "Extract the hook",
+    "Choose the hook",
     "Write the storyboard",
     "Review and export",
 )

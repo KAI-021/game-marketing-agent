@@ -978,7 +978,8 @@ def editorial_family(event, game):
     canonical = canonical_names(game, title)
     for rule in rules:
         named = any(name.casefold() in canonical.casefold() for name in rule.get("entities", []))
-        grounded = any(re.search(rule["version_pattern"], row.get("video_title") or row.get("text") or "", re.I)
+        grounded = any(re.search(rule["version_pattern"],
+                                 f"{row.get('video_title') or ''} {row.get('text') or ''}", re.I)
                        for row in event["evidence"])
         if named and grounded:
             return rule["edition"]
@@ -1492,7 +1493,7 @@ def analyze(posts, timings=None):
     editorial = rank_editorial([event for event in ranked if event["selection_group"] == "Recommended"], game)
     editorial = distinct_editorial_topics(editorial, limit=len(editorial))
     shortlist = group_recommendations(editorial, game)[:8]
-    shortlist += [event for event in ranked if event["selection_group"] == "Observation"][:max(2, 8 - len(shortlist))]
+    shortlist += [event for event in ranked if event["selection_group"] == "Observation"][:2]
     shortlist += [event for event in ranked if event["selection_group"] == "Community insight"][:2]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}

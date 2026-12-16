@@ -41,6 +41,8 @@ def checked_storyboard(result, evidence_ids, reference_ids):
             raise ValueError(f"Shot {index} is missing narration, captions, visual direction, or intended effect")
         if type(scene.get("seconds")) not in (int, float):
             raise ValueError(f"Shot {index} has no numeric duration")
+        if index == 1 and float(scene["seconds"]) != 3:
+            raise ValueError("The selected opening must occupy exactly the first three seconds")
         scene.update(scene=index, order=index, start=0.0, asset="", structure_ids=linked)
     if reference_ids and not any(scene["structure_ids"] for scene in scenes):
         raise ValueError("The draft needs at least one citation to the reference structure")
@@ -100,6 +102,9 @@ def draft(event, references, assets, *, hook_preset=None):
                 'Treat the brief as editorial guidance and cite verified original posts for claims. '
                 'When reference analysis is supplied, apply its techniques and cite their structure IDs in relevant shots. '
                 'When a hook template is supplied, adapt its opening and payoff to the actual topic. '
+                'When the hook template includes on_screen_text, voiceover, first_shot and evidence_ids, '
+                'the first scene must use those exact English text and voiceover fields, show the stated first shot, '
+                'and cite every supplied hook evidence ID. Treat it as a human-selected opening. '
                 'The template gives a creative structure and supplies no facts or benchmark evidence. '
                 'If analyzed reference clips are also present, use them for pacing or caption technique. '
                 'Without a template or reference analysis, propose an original hook. '
@@ -110,7 +115,7 @@ def draft(event, references, assets, *, hook_preset=None):
                 'Return JSON {"title":"","scenes":[{"seconds":8,"narration":"","subtitle":"","visual":"",'
                 '"purpose":"","card_title":"","evidence_ids":[1],"structure_ids":[]}]}. '
                 'Use four to seven shots totaling 30 to 60 seconds, each lasting at least 3 seconds. '
-                'Open with a hook in the first three seconds, keep captions brief, and keep card titles under seven words. '
+                'Make the first shot exactly three seconds for the chosen hook; keep captions brief and card titles under seven words. '
                 'Give each shot one continuous visual from a single source, with any montage split into separate shots. '
                 'Cite at least one supplied evidence ID per shot. Include a structure ID where a technique informed a shot. '
                 'If references is empty, structure_ids must be [] in every shot. '
@@ -118,6 +123,12 @@ def draft(event, references, assets, *, hook_preset=None):
                 'Address all blocker feedback on a revision.',
                 {**context, "previous_draft": previous, "revision_feedback": feedback})
             proposed = checked_storyboard(proposed, evidence_ids, reference_ids)
+            if hook_preset and hook_preset.get("evidence_ids"):
+                opening = proposed["scenes"][0]
+                if (opening["narration"].strip() != hook_preset["voiceover"].strip()
+                        or opening["subtitle"].strip() != hook_preset["on_screen_text"].strip()
+                        or not set(hook_preset["evidence_ids"]).issubset(opening["evidence_ids"])):
+                    raise ValueError("The first shot must match the selected hook and cite its evidence")
         except ValueError as exc:
             feedback = [str(exc)]
             audit.append({"stage": "Writer", "attempt": attempt, "status": "Invalid", "details": feedback})
