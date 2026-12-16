@@ -183,6 +183,11 @@ def render_topic_review(event, trend, formatter=None):
         st.caption(t("Evidence breadth · {posts} posts · {authors} identified authors · {platforms} platforms · {languages} languages",
                      posts=event.get("member_count", len(event.get("evidence", []))), authors=event.get("distinct_authors", 0),
                      platforms=event.get("platform_count", 0), languages=event.get("language_count", 0)))
+        if "material_score" in event:
+            st.caption(t("Production feasibility {score}/2", score=event["material_score"]))
+        if event.get("daily"):
+            st.caption(t("Daily discussion in the sample") + " · " + t(event["daily_stage"]))
+            st.line_chart([{"date": day, "posts": count} for day, count in event["daily"].items()], x="date", y="posts", height=140)
         if event.get("span"):
             st.caption(t("Showing {n} excerpts · {start} to {end}", n=len(event["evidence"]), start=event["span"][0], end=event["span"][1]))
         if event.get("percentile_note"):

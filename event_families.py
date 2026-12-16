@@ -1,4 +1,6 @@
 """Full-window event families and balanced samples for editorial review."""
+import json
+from pathlib import Path
 import re
 from collections import Counter, defaultdict
 from urllib.parse import parse_qs, urlparse
@@ -11,12 +13,18 @@ FAMILIES = {
 }
 
 
+GAME_RULES = json.loads(Path(__file__).with_name("games.json").read_text(encoding="utf8"))
+
+
 def video(post):
     return parse_qs(urlparse(post.get("url", "")).query).get("v", [""])[0]
 
 
 def family(post):
     text = post.get("text", "") + " " + (post.get("video_title") or "")
+    for name, aliases in GAME_RULES.get(post.get("game"), {}).get("event_aliases", {}).items():
+        if any(alias.casefold() in text.casefold() for alias in aliases):
+            return (name, post["published"][:4], post.get("game"))
     for name, pattern in FAMILIES.items():
         if re.search(pattern, text, re.I):
             return (name, post["published"][:4], post.get("game"))
@@ -117,6 +125,11 @@ def combine(events, posts):
         citations = event["evidence"]
         votes = Counter(family(p) for p in citations)
         key, count = votes.most_common(1)[0]
+        if key is None:
+            title_key = family({**citations[0], "video_title": "", "text": event.get("title", "") + " " + event.get("title_zh", "")})
+            if title_key and title_key[0] in GAME_RULES.get(citations[0].get("game"), {}).get("event_aliases", {}):
+                key, count = title_key, len(citations)
+                families.setdefault(key, [])
         if key is None or count <= len(citations) / 2:
             key = ("candidate", i)
             related = {q["id"] for p in citations for q in similar.get(p["id"], [])}
@@ -140,7 +153,7 @@ def combine(events, posts):
         rows = list(members.values())
         if key in families:
             parent["title"] = f"{key[1]} {key[0]}"
-            parent["title_zh"] = f"{key[1]} 年" + {"Christmas": "圣诞活动", "IJL": " IJL 赛事", "First Kitchen": " First Kitchen 联动"}[key[0]]
+            parent["title_zh"] = f"{key[1]} 年" + {"Christmas": "圣诞活动", "IJL": " IJL 赛事", "First Kitchen": " First Kitchen 联动"}.get(key[0], key[0])
         parent.update(group_audit=audit, member_count=len(rows), evidence=list(quotes.values())[:4],
                       subtopics=[e["title"] for e in children], subtopics_zh=[e["title_zh"] for e in children],
                       distinct_authors=len({(p["source"], p.get("instance"), p["author_id"]) for p in rows if p.get("author_id")}),

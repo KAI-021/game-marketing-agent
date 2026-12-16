@@ -26,7 +26,7 @@ from workflow import shot_brief, step
 
 st.set_page_config(page_title="Game Marketing Agents", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
-HOT_TOPIC_REVISION = "full-window-v7"
+HOT_TOPIC_REVISION = "editorial-tiers-v8"
 
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}
@@ -127,7 +127,11 @@ if node == "trends":
         metrics = st.columns(3)
         metrics[0].metric(t("Captured posts in window"), coverage["total"])
         metrics[1].metric(t("Automatic sources in sample"), len(automatic_sources))
-        metrics[2].metric(t("Languages with at least 3 posts"), sum(value >= 3 for value in counts.values()))
+        top = counts.most_common(1)
+        metrics[2].metric(t("Largest language share"), f"{t(language_names.get(top[0][0], top[0][0]))} {top[0][1]/len(posts):.0%}" if top else "—")
+    if posts:
+        st.caption(t("Language shares") + " · " + " / ".join(f"{t(language_names[code])} {counts[code]/len(posts):.1%}" for code in ("ja", "en", "zh")))
+        st.caption(t("Source shares") + " · " + " / ".join(f"{src} {n/len(posts):.1%}" for src,n in Counter(pst["source"] for pst in posts).most_common()))
     if coverage["total"]:
         first, last = (p.utc(coverage[key]).astimezone(p.BEIJING).strftime("%Y-%m-%d %H:%M")
                        for key in ("earliest", "latest"))
@@ -223,8 +227,24 @@ if node == "trends":
             for i, candidate in enumerate(events)
         }
         st.caption(t("If none of these topics fits, you can create a manual topic below."))
-        label = st.selectbox(t("Topic candidate"), list(options), key=f"candidate-{game}")
-        selected = options[label]
+        main = [label for label,i in options.items() if events[i].get("tier", 1) > 0]
+        weak = [label for label,i in options.items() if events[i].get("tier", 1) == 0]
+        if events[0].get("distribution"):
+            st.caption(t("{events} event families · {singles} singletons · median {median} posts · {cross} across platforms", **events[0]["distribution"]))
+        active_key = f"active-topic-{game}"
+        if main:
+            label = st.selectbox(t("Topic candidate"), main, key=f"candidate-{game}",
+                                 on_change=lambda: state.update({active_key: st.session_state[f"candidate-{game}"]}))
+            if state.get(active_key) not in options:
+                state[active_key] = label
+        if weak:
+            with st.expander(t("Weak signals ({n})", n=len(weak)), expanded=not main):
+                for entry in weak:
+                    if st.button(entry, key=f"weak-{game}-{options[entry]}"):
+                        state[active_key] = entry
+                if main and state.get(active_key) in weak and st.button(t("Return to recommendation")):
+                    state[active_key] = label
+        selected = options.get(state.get(active_key), options[(main or weak)[0]])
         event = events[selected]
         kind = {"event": "Possible shared event", "topic": "Discussion theme", "single": "Single-post lead"}.get(
             event.get("kind"), "Manual candidate")

@@ -104,7 +104,7 @@ def filter_relevant_posts(game, posts):
 def detect_language(text):
     """Use script-aware detection plus a small local model; preserve short/uncertain as separate states."""
     sample = re.sub(r"https?://\S+|[@#][\w.-]+", " ", str(text or "")).strip()
-    if not sample:
+    if len(re.findall(r"[^\W\d_]", sample)) < 4:
         return "und_short"
     if re.search(r"[\u3040-\u30ff]", sample):
         return "ja"
@@ -116,7 +116,7 @@ def detect_language(text):
         return "zh"
     letters = re.findall(r"[^\W\d_]", sample, flags=re.UNICODE)
     words = re.findall(r"[A-Za-zÀ-ž]+", sample)
-    if len(letters) < 10 and len(words) < 3:
+    if len(letters) < 18:
         return "und_short"
     global LANGUAGE_IDENTIFIER
     if LANGUAGE_IDENTIFIER is None:
@@ -129,9 +129,9 @@ def detect_language(text):
         ranked = LANGUAGE_IDENTIFIER.rank(sample)
     except (ValueError, TypeError):
         return "und_uncertain"
-    if not ranked or ranked[0][1] < .65:
+    if not ranked or ranked[0][1] < .92:
         return "und_uncertain"
-    if len(ranked) > 1 and ranked[0][1] - ranked[1][1] < .15:
+    if len(ranked) > 1 and ranked[0][1] - ranked[1][1] < .35:
         return "und_uncertain"
     return ranked[0][0]
 
@@ -469,7 +469,7 @@ def evidence(game, *, max_age_hours=None, since=None):
             "SELECT rowid AS id, * FROM posts WHERE " + " AND ".join(clauses) +
             " ORDER BY published DESC, rowid DESC", params)]
         for post in rows:
-            if not post.get("lang") or post["lang"] == "und":
+            if not post.get("lang") or post["lang"] == "und" or (not post["lang"].startswith("und") and len(re.sub(r"https?://\S+|[@#][\w.-]+", "", post["text"]).strip()) < 18 and post["lang"] not in {"ja", "zh", "ko", "th"}):
                 post["lang"] = detect_language(post.get("text", ""))
                 conn.execute("UPDATE posts SET lang=? WHERE game=? AND source=? AND post_id=?",
                              (post["lang"], post["game"], post["source"], post["post_id"]))
@@ -603,6 +603,32 @@ def topic_response(instructions, data):
     if not events:
         raise ValueError("No complete candidates were returned after retrying in smaller batches.")
     return {"events": events}
+
+
+def annotate_event(event):
+    end = now().astimezone(BEIJING).date()
+    days = [end - timedelta(days=n) for n in range(30, 0, -1)]
+    counts = {}
+    for post in event["member_times"]:
+        day = utc(post["published"]).astimezone(BEIJING).date()
+        counts[day] = counts.get(day, 0) + 1
+    daily = [counts.get(day, 0) for day in days]
+    event["daily"] = {str(day): n for day, n in zip(days, daily)}
+    prior, recent = sum(daily[-6:-3]), sum(daily[-3:])
+    stage = "Sparse observations"
+    if prior + recent >= 3:
+        stage = "Stable in sample"
+        if recent - prior >= max(2, prior * .3):
+            stage = "Rising in sample"
+        elif prior - recent >= max(2, prior * .3):
+            stage = "Declining in sample"
+    event["daily_stage"] = stage
+    strong = event["member_count"] >= 3 and event["distinct_authors"] >= 2
+    event["tier"] = (3 if event["hot_post_qualified"] else 2 if stage == "Rising in sample" else 1) if strong else 0
+    event["heat_label"] = ("Weak signal", "Repeated discussion", "Rising in sample", "High engagement in sample")[event["tier"]]
+    event["material_score"] = {"in_game_capture": 2, "official_assets": 1}.get(event["material_availability"], 0)
+    if event["event_type"] in {"esports", "fanwork"}:
+        event["material_score"] = 0
 
 
 def analyze(posts):
@@ -870,8 +896,6 @@ def analyze(posts):
         event["hot_post_qualified"], event["engagement_percentile"],
         event["distinct_authors"], event["platform_count"],
         len(event["evidence"]), event["max_observed_interactions"]), reverse=True)
-    selected, reserves, used = [], [], []
-    type_counts = {}
     families = combine(events, full_window)
     if len(families) > 1:
         descriptors = [{"id": i, "title": e["title"], "summary": e["angle"],
@@ -886,16 +910,16 @@ def analyze(posts):
         except ValueError:
             verdict = {}
         families = merge_reviewed(families, verdict.get("groups", []))
+    from statistics import median
+    sizes = [e["member_count"] for e in families]
+    digest = dict(events=len(sizes), singles=sizes.count(1), median=median(sizes) if sizes else 0,
+                  cross=sum(e["platform_count"] >= 2 for e in families))
     for event in families:
-        ids = {post["id"] for post in event["evidence"]}
-        if any(len(ids & prior) / len(ids | prior) >= .5 for prior in used):
-            continue
-        used.append(ids)
-        category = event["event_type"]
-        bucket = reserves if type_counts.get(category, 0) >= 2 else selected
-        bucket.append(event)
-        type_counts[category] = type_counts.get(category, 0) + 1
-    shortlist = (selected + reserves)[:8]
+        event["distribution"] = digest
+        annotate_event(event)
+    shortlist = sorted(families, key=lambda e: (e["tier"], e["material_score"],
+                       e["percentile_note"][1] if e.get("percentile_note") else 0,
+                       e["distinct_authors"], e["member_count"]), reverse=True)[:8]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
     if needs_edit:

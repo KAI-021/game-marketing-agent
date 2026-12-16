@@ -24,10 +24,32 @@
       "原神"
     ],
     "content_aliases": [
-      "Genshin Impact", "Genshin", "原神", "原神手游", "原神インパクト", "원신", "GenshinImpact",
-      "Furina", "Navia", "Arlecchino", "Mavuika", "Citlali", "Neuvillette", "Wriothesley",
-      "Focalors", "胡桃", "芙宁娜", "娜维娅", "阿蕾奇诺", "玛薇卡", "希诺宁", "纳西妲",
-      "胡桃", "钟离", "原神新版本", "原神联动"
+      "Genshin Impact",
+      "Genshin",
+      "原神",
+      "原神手游",
+      "原神インパクト",
+      "원신",
+      "GenshinImpact",
+      "Furina",
+      "Navia",
+      "Arlecchino",
+      "Mavuika",
+      "Citlali",
+      "Neuvillette",
+      "Wriothesley",
+      "Focalors",
+      "胡桃",
+      "芙宁娜",
+      "娜维娅",
+      "阿蕾奇诺",
+      "玛薇卡",
+      "希诺宁",
+      "纳西妲",
+      "胡桃",
+      "钟离",
+      "原神新版本",
+      "原神联动"
     ],
     "youtube_channels": [
       "UCiS882YPwZt1NfaM0gR0D9Q",
@@ -67,16 +89,59 @@
       "idv"
     ],
     "content_aliases": [
-      "Identity V", "IdentityV", "第五人格", "第五人格手游", "Identity V 第五人格", "第五人格IdentityV",
-      "아이덴티티 V", "제5인격", "アイデンティティV", "第五人格", "IDV", "Luca Balsa", "Aesop Carl", "Naib Subedar",
-      "Orpheus", "Geisha", "Naiad", "Norton Campbell", "Edgar Valden", "Andrew Kreiss",
-      "卢卡·巴尔萨", "卢卡巴尔萨", "艾格·瓦尔登", "奈布·萨贝达", "奥尔菲斯", "美智子",
-      "第五人格新角色", "第五人格新赛季", "第五人格联动", "第五人格周年庆",
-      "第五人格 コラボ", "第五人格 新キャラ", "第五人格 イベント"
+      "Identity V",
+      "IdentityV",
+      "第五人格",
+      "第五人格手游",
+      "Identity V 第五人格",
+      "第五人格IdentityV",
+      "아이덴티티 V",
+      "제5인격",
+      "アイデンティティV",
+      "第五人格",
+      "IDV",
+      "Luca Balsa",
+      "Aesop Carl",
+      "Naib Subedar",
+      "Orpheus",
+      "Geisha",
+      "Naiad",
+      "Norton Campbell",
+      "Edgar Valden",
+      "Andrew Kreiss",
+      "卢卡·巴尔萨",
+      "卢卡巴尔萨",
+      "艾格·瓦尔登",
+      "奈布·萨贝达",
+      "奥尔菲斯",
+      "美智子",
+      "第五人格新角色",
+      "第五人格新赛季",
+      "第五人格联动",
+      "第五人格周年庆",
+      "第五人格 コラボ",
+      "第五人格 新キャラ",
+      "第五人格 イベント"
     ],
     "youtube_channels": [
       "UC1FRTIuM6_dGdGcpJU81U-g",
       "UCo5pHsgk0RaUek1ORd0PyXA"
-    ]
+    ],
+    "event_aliases": {
+      "分歧点": [
+        "分歧点",
+        "分歧點",
+        "Point of Divergence",
+        "分岐点"
+      ],
+      "角色 EP": [
+        "角色EP",
+        "角色 EP",
+        "キャラクターソング",
+        "character EP",
+        "盲女EP",
+        "盲女 EP"
+      ]
+    }
   }
 }
