@@ -131,7 +131,7 @@ if node == "trends":
                      analysis_time=(saved or {}).get("time"), phase_times=(saved or {}).get("timings", {}),
                      event_window=age, event_revision=HOT_TOPIC_REVISION)
     if state.get("analysis_time"):
-        st.caption(t("Analysis snapshot · {time}", time=state["analysis_time"]))
+        st.caption(t("Analysis snapshot · {time}", time=p.utc(state["analysis_time"]).astimezone(p.BEIJING).strftime("%Y-%m-%d %H:%M (UTC+8)")))
     coverage = p.evidence_coverage(game, window)
     counts = Counter(str(post["lang"]).split(",", 1)[0].split("-", 1)[0].lower()
                      for post in posts if post.get("lang") and not post["lang"].startswith("und"))
@@ -160,10 +160,10 @@ if node == "trends":
         if events or state.get("analysis_time"):
             sidebar, details = st.columns([1, 2], gap="medium")
             active_key = f"active-topic-{game}-{cache_key}"
-            groups = ("Recommended", "Community insight", "Manual candidate")
+            groups = ("Recommended", "Observation", "Community insight", "Manual candidate")
             with sidebar:
                 editorial = [i for i, item in enumerate(events) if p.selection_group(item) == "Recommended"]
-                st.caption(t("8 recommendation slots · {count} topics with evidence", count=min(8, len(editorial))))
+                st.caption(t("{count} topics meet the recommendation threshold", count=min(8, len(editorial))))
                 visible_groups = [group for group in groups if group == "Recommended" or any(p.selection_group(item) == group for item in events)]
                 group = st.radio(t("Topic candidate"), visible_groups, format_func=t, horizontal=True,
                                  key=f"candidate-group-{game}-{cache_key}", label_visibility="collapsed") if len(visible_groups) > 1 else visible_groups[0]
@@ -178,14 +178,14 @@ if node == "trends":
                 selected = st.session_state.get(active_key)
                 if selected not in indices:
                     selected = indices[0] if indices else None
-                family_containers = {}
                 for position, i in enumerate(indices, 1):
                     item = events[i]
                     family = item.get("recommendation_family") if group == "Recommended" else None
-                    if family and family not in family_containers:
-                        family_containers[family] = st.expander(t(family), expanded=True)
-                    parent = family_containers[family] if family else st
-                    with parent.container(border=True):
+                    with st.container(border=True):
+                        if family:
+                            st.caption(t(family))
+                        if group == "Observation":
+                            st.caption(t("Early lead · insufficient evidence for recommendation"))
                         if item.get("subtopic_of"):
                             st.caption(t("Part of {title}", title=item["subtopic_of"]))
                         label = localized_event_title(item)
@@ -204,9 +204,17 @@ if node == "trends":
                         if "rank_score" in item:
                             st.caption(t("Recommendation score {score}", score=item.get("recommendation_score", item["rank_score"])))
                 if group == "Recommended":
-                    for position in range(len(indices) + 1, 9):
+                    observations = [i for i, item in enumerate(events) if p.selection_group(item) == "Observation"]
+                    supplementary = observations[:8 - len(indices)]
+                    if supplementary:
+                        st.markdown(f"**{t('Observation')}**")
+                    for i in supplementary:
                         with st.container(border=True):
-                            st.caption(f"{position}. {t('Awaiting supporting evidence')}")
+                            if st.button(localized_event_title(events[i]), key=f"observation-card-{game}-{i}",
+                                         use_container_width=True):
+                                st.session_state[active_key] = i
+                                selected = i
+                            st.caption(t("Early lead · insufficient evidence for recommendation"))
             if selected is None:
                 details.info(t("There is no supported topic to review for this selection."))
             if selected is not None:

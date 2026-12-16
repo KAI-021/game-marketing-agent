@@ -1,4 +1,5 @@
 """Presentation helpers for topic review. No collection or model calls."""
+from datetime import timedelta, timezone
 from html import escape
 import json
 import re
@@ -178,6 +179,12 @@ def render_topic_review(event, trend, formatter=None):
         if "international_discussion" in event:
             st.caption(t("Non-Chinese discussion in collected samples · {posts} posts · {platforms} platforms",
                          posts=event["international_discussion"], platforms=event["international_platforms"]))
+        if trend.get("last_discussion"):
+            local = timezone(timedelta(hours=8))
+            latest = trend["last_discussion"].astimezone(local).strftime("%m-%d %H:%M")
+            peak = trend.get("peak_day")
+            st.caption(t("Last discussion {latest} · {count} posts in 7 days · peak day {peak} (UTC+8)",
+                         latest=latest, count=trend["week_posts"], peak=peak.strftime("%m-%d") if peak else "—"))
         heat_label = event.get("heat_label")
         if heat_label and heat_label != "Weak signal":
             st.caption(t(heat_label))
@@ -235,6 +242,8 @@ def render_topic_review(event, trend, formatter=None):
                     st.caption(t(label))
                     for number, excerpt in excerpts:
                         st.text(f"{number}. {excerpt}")
+                        if translated := event["evidence"][number - 1].get("quote_zh_machine"):
+                            st.caption(f"{t('Machine translation')} · {translated}")
                 st.caption(t("Repost counts measure sharing. Quote-post commentary appears when its text was captured."))
         if event.get("selection_group") == "Community insight":
             st.info(t("Use fan discussion for audience insight. Use cleared material for the video."))
