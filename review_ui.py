@@ -1,5 +1,6 @@
 """Presentation helpers for topic review. No collection or model calls."""
 from html import escape
+import json
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import streamlit as st
@@ -52,6 +53,9 @@ def install_styles():
     .review-field-label { color: #617187; font-size: .82rem; margin-bottom: .3rem; }
     .review-field-value { color: #20364e; font-size: .96rem; line-height: 1.8;
         overflow-wrap: anywhere; white-space: pre-wrap; }
+    .topic-hashtags { display: flex; flex-wrap: wrap; gap: .45rem; margin: .15rem 0 1rem; }
+    .topic-hashtag { border-radius: 999px; background: #edf3fb; border: 1px solid #d8e4f2;
+        color: #345577; padding: .26rem .65rem; font-size: .82rem; }
     .st-key-topic-signal { border-left: 1px solid #dce5ef; padding-left: 1.4rem; }
     .signal-name { font-size: .8rem; color: #617187; margin: .3rem 0 .4rem; }
     .signal-value { font-size: 1rem; font-weight: 650; color: #315f9e; line-height: 1.65; }
@@ -135,6 +139,22 @@ def field(label, value):
                 f'<div class="review-field-value">{escape(str(value))}</div></div>', unsafe_allow_html=True)
 
 
+def hashtag_counts(evidence):
+    counts = {}
+    for post in evidence:
+        raw = post.get("hashtags", "[]")
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError:
+                raw = []
+        for tag in raw if isinstance(raw, list) else []:
+            label = str(tag).strip().lstrip("#")
+            if label:
+                counts[label.casefold()] = counts.get(label.casefold(), 0) + 1
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+
 def render_topic_review(event, trend, formatter=None):
     text = formatter or event_text
     kind = {"event": "Possible shared event", "topic": "Discussion theme", "single": "Single-post lead"}.get(
@@ -149,6 +169,14 @@ def render_topic_review(event, trend, formatter=None):
     with st.container(key="topic-overview"):
         st.markdown(f'<span class="review-kind">{escape(t(kind))}</span>', unsafe_allow_html=True)
         st.subheader(text(event, "title"), anchor=False)
+        tags = hashtag_counts(event.get("evidence", []))
+        st.caption(t("Observed hashtags · counted by posts"))
+        if tags:
+            chips = "".join(f'<span class="topic-hashtag">#{escape(tag)} · {count}</span>'
+                            for tag, count in tags[:12])
+            st.markdown(f'<div class="topic-hashtags">{chips}</div>', unsafe_allow_html=True)
+        else:
+            st.caption(t("No hashtags were captured for these source posts; the theme was grouped from post content."))
         summary, signal = st.columns([2.1, 1], gap="large")
         with summary:
             field(t(request_label), text(event, "demand"))
