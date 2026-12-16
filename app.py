@@ -26,7 +26,7 @@ from workflow import shot_brief, step
 
 st.set_page_config(page_title="Game Marketing Agents", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
-HOT_TOPIC_REVISION = "engagement-threshold-v2"
+HOT_TOPIC_REVISION = "eight-evidence-candidates-v3"
 
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}
@@ -193,15 +193,17 @@ if node == "trends":
         st.info(t("Collect or import discussion to analyze topics."))
     events = (state.get("events", []) if state.get("event_window") == age and
               state.get("event_revision") == HOT_TOPIC_REVISION else [])
-    if posts and state.get("event_window") == age and state.get("event_revision") == HOT_TOPIC_REVISION and not events:
+    if (posts and state.get("event_window") == age and state.get("event_revision") == HOT_TOPIC_REVISION
+            and not any(event.get("hot_post_qualified") for event in events)):
         st.info(t("No promotional hot-topic candidates met the in-sample engagement threshold. Check source posts and interaction coverage, or collect again later."))
     if events:
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Candidate ordering rubric"))
         options = {
-            t("Candidate {index} · {title} · {count} posts · {heat}", index=i + 1,
+            t("Candidate {index} · {title} · {count} posts · {heat} · max {interactions} interactions", index=i + 1,
               title=localized_event_title(candidate), count=len(candidate.get("evidence", [])),
-              heat=t(candidate.get("heat_label", "High engagement in sample"))): i
+              heat=t(candidate.get("heat_label", "Early lead")),
+              interactions=candidate.get("max_observed_interactions", 0)): i
             for i, candidate in enumerate(events)
         }
         st.caption(t("If none of these topics fits, you can create a manual topic below."))

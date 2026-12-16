@@ -35,6 +35,7 @@ FANWORK_HASHTAGS = {
     "二次創作", "二次创作", "ファンアート", "イラスト", "絵描きさんと繋がりたい",
 }
 MIN_HOT_POST_ENGAGEMENT = 50
+MAX_ANALYSIS_POSTS = 240
 HASHTAG_PATTERN = re.compile(r"(?<![\w/])#([\w-]{1,64})", re.UNICODE)
 
 
@@ -372,7 +373,7 @@ def evidence(game, *, max_age_hours=None, since=None):
             sum(value <= score for value in source_scores) / len(source_scores)
             if score is not None and source_scores else None)
         post["engagement_sample_size"] = len(source_scores)
-    if len(rows) > 60:
+    if len(rows) > MAX_ANALYSIS_POSTS:
         def language_group(post):
             language = post.get("lang", "und").split(",", 1)[0].strip().casefold()
             if language in {"zh", "zh-cn", "zh-tw", "zh-hans", "zh-hant"}:
@@ -381,23 +382,25 @@ def evidence(game, *, max_age_hours=None, since=None):
                 return "en"
             return "other"
 
-        selected = rows[:24]
+        selected = rows[:96]
         selected_ids = {post["id"] for post in selected}
         popular = sorted((post for post in rows if engagement_score(post) is not None),
                          key=engagement_score, reverse=True)
         for post in popular:
-            if len(selected) >= 48:
+            if len(selected) >= MAX_ANALYSIS_POSTS - 24:
                 break
             if post["id"] not in selected_ids:
                 selected.append(post)
                 selected_ids.add(post["id"])
         for group in ("zh", "en"):
-            reserve = [post for post in rows[36:] if language_group(post) == group]
-            for post in reserve[:min(6, 60 - len(selected))]:
+            reserve = [post for post in rows[96:]
+                       if language_group(post) == group and post["id"] not in selected_ids]
+            for post in reserve[:min(24, MAX_ANALYSIS_POSTS - len(selected))]:
                 selected.append(post)
                 selected_ids.add(post["id"])
-        if len(selected) < 60:
-            selected.extend([post for post in rows if post["id"] not in selected_ids][:60 - len(selected)])
+        if len(selected) < MAX_ANALYSIS_POSTS:
+            selected.extend([post for post in rows if post["id"] not in selected_ids]
+                             [:MAX_ANALYSIS_POSTS - len(selected)])
         rows = sorted(selected, key=lambda post: (post["published"], post["id"]), reverse=True)
     for post in rows:
         post["hashtags"] = post_hashtags(post)
@@ -517,18 +520,21 @@ def analyze(posts):
         'specific name with a generic label such as anniversary, Christmas, or new version when the source contains '
         'the specific name. Do not invent names absent from the cited posts. '
         'The task is to discover promotional hot posts: a topic a game marketing editor could plausibly turn into '
-        'an accurate promotional post, trailer, or short video. Do not recommend general fandom chatter, fan art, '
-        'fanfiction, stream audience reactions, personal anecdotes, isolated complaints, or generic gameplay talk '
-        'unless the captured evidence shows unusually strong discussion around a concrete game content beat. '
+        'an accurate promotional post, trailer, or short video. Distinguish official game announcements from player '
+        'comments and fan-made community content. Do not call player comments official announcements. Fan art, '
+        'fanfiction, stream audience reactions, personal anecdotes, isolated complaints, and generic gameplay talk '
+        'may appear as clearly labeled community leads when supported by evidence, but must not be presented as official '
+        'game news or as a verified promotional hotspot. '
         'Treat official announcements and promotional posts as important event discovery evidence, but label them '
         'as official/promotional sources and do not present them as organic player response. For an organic hot-topic '
         'recommendation, require a cited post in the top 10 percent of the analyzed discussion window for that '
         'platform by observed engagement, with at least 50 observed interactions. A high relative rank in a quiet sample is not enough. '
-        'Exclude fan art, fanfiction, artist networking, and other fan-made works from promotional hotspot recommendations. '
+        'Fan art, fanfiction, artist networking, and other fan-made works must be labeled as fan-created community content. '
         'Three weakly engaged posts do not make a hot post. '
-        'Do not pad the list with unrelated single-post leads. A one-post item may qualify only when its observed '
-        'engagement is unusually high within that platform sample, and must be presented as one high-engagement post, '
-        'not broad player consensus. '
+        'Return exactly eight useful candidates when at least eight source posts are supplied. Do not omit a coherent topic only because it misses the hot-post threshold. '
+        'If fewer than eight multi-post groups exist, fill remaining slots with distinct, game-relevant single-post leads '
+        'selected by observed engagement and concrete content anchors. Label these as single-post leads; do not imply '
+        'they are hot or represent consensus. Never merge unrelated posts just to fill eight slots. '
         'Use supplied likes, reposts, replies, quotes, engagement_score, and per-source percentile computed over the '
         'full filtered discussion window before the model input cap as observed interaction signals. Prioritize posts '
         'in the top 10 percent of that full-window platform sample when their score is at least 50. Do not compare raw totals between different platforms. If metrics are missing, do not infer them from '
@@ -567,7 +573,7 @@ def analyze(posts):
         '"source_type":"player|official|creator|unknown", '
         '"heat_label":"Hot discussion|Early lead|Official announcement|Not a hot topic", '
         '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. '
-        'Return up to six groups. Label a topic high engagement only when supplied metrics and sample percentile support it. '
+        'Return exactly eight groups when at least eight source posts are supplied; use distinct single-post leads if needed. Label a topic high engagement only when supplied metrics and sample percentile support it. '
         'Include evidence references for all clearly related posts in each topic, not only one representative example. '
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'
         'Do not mix official/promotional posts into organic-player groups. Include official promotional content only '
@@ -582,7 +588,7 @@ def analyze(posts):
     indexed = {p["id"]: p for p in posts}
     source_metric_counts = {source: len(scores) for source, scores in metrics_by_source.items()}
     events = []
-    for event in answer["events"][:6]:
+    for event in answer["events"][:8]:
         texts = {k: event[k].strip() for k in ("title", "demand", "sentiment", "angle")}
         localized = {f"{key}_zh": str(event.get(f"{key}_zh") or texts[key]).strip()
                      for key in ("title", "demand", "sentiment", "angle")}
@@ -646,17 +652,34 @@ def analyze(posts):
             marketing_fit = event.get("marketing_fit", "medium")
             if marketing_fit not in {"high", "medium", "low"}:
                 marketing_fit = "medium"
-            if marketing_fit == "low" or not high_engagement or fanwork_dominated:
-                continue
-            if high_engagement:
+            # YouTube evidence here consists of comments on configured official
+            # channels' videos. It is player discussion, never an official post.
+            content_label = "Fan-created content" if fanwork_dominated else "Game/community discussion"
+            if any(post.get("source") == "YouTube" for post in evidence_posts):
+                source_type = "player"
+                heat_label = "YouTube comment discussion"
+            elif any(post.get("source") in {"Bluesky", "Mastodon"} for post in evidence_posts):
+                source_type = "unknown"
+                heat_label = "Public social discussion"
+            elif fanwork_dominated:
+                heat_label = "Fan-created community content"
+            elif high_engagement:
                 heat_label = "High engagement in sample"
-            elif source_type == "official":
-                heat_label = "Official announcement"
+            elif len(evidence_posts) >= 3:
+                heat_label = "Repeated discussion"
+            else:
+                heat_label = "Early lead"
             events.append({**texts, **localized, "request_type": request_type,
                            "topic_terms": topic_terms,
                            "kind": kind, "source_type": source_type,
                            "heat_label": heat_label, "marketing_fit": marketing_fit,
-                           "engagement_percentile": best_percentile, "evidence": evidence_posts})
+                           "engagement_percentile": best_percentile,
+                           "max_observed_interactions": max(
+                               (engagement_score(post) or 0 for post in evidence_posts), default=0),
+                           "hot_post_qualified": high_engagement,
+                           "fanwork_dominated": fanwork_dominated,
+                           "content_label": content_label,
+                           "evidence": evidence_posts})
     events.sort(key=lambda event: (event["engagement_percentile"], len(event["evidence"])), reverse=True)
     return events
 

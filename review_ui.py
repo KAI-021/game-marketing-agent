@@ -172,6 +172,8 @@ def render_topic_review(event, trend, formatter=None):
         heat_label = event.get("heat_label")
         if heat_label:
             st.caption(t(heat_label))
+        if event.get("content_label"):
+            st.caption(t(event["content_label"]))
         if event.get("source_type") == "official":
             st.info(t("This is an official announcement, not organic player discussion."))
         metrics = [post for post in event.get("evidence", [])
@@ -218,6 +220,11 @@ def render_topic_review(event, trend, formatter=None):
             st.caption(t(trend["reason"]))
     with st.container(key="topic-evidence"):
         st.subheader(t("Source evidence"), anchor=False)
+        evidence_sources = {post.get("source") for post in event.get("evidence", [])}
+        if "YouTube" in evidence_sources:
+            st.info(t("YouTube evidence means player comments under videos from the configured channels; it is not an official post."))
+        if evidence_sources & {"Bluesky", "Mastodon"}:
+            st.caption(t("Bluesky and Mastodon results come from public search or tags; account ownership is not verified."))
         if event.get("method") == "manual":
             st.caption(t("This manual candidate uses the selected source posts."))
         else:
