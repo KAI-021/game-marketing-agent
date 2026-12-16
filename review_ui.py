@@ -191,7 +191,7 @@ def render_topic_review(event, trend, formatter=None):
         for language, count in summary:
             label = language_names.get(language, "Other")
             language_counts[label] = language_counts.get(label, 0) + count
-        language_text = " / ".join(f"{t(language)} {count}" for language, count in language_counts.items()) or t("Insufficient evidence")
+        language_text = " / ".join(f"{t(language)} {count}" for language, count in language_counts.items()) or t("Language summary unavailable")
         st.caption(t("Evidence breadth · {posts} posts · {authors} identified authors · {platforms} platforms · languages {languages}",
                      posts=event.get("member_count", len(event.get("evidence", []))), authors=event.get("distinct_authors", 0),
                      platforms=event.get("platform_count", 0), languages=language_text))
@@ -201,6 +201,19 @@ def render_topic_review(event, trend, formatter=None):
         if "distinct_discussion_texts" in event:
             st.caption(t("Deduplicated discussion · {posts} distinct texts · {authors} identified accounts",
                          posts=event["distinct_discussion_texts"], authors=event["distinct_discussion_accounts"]))
+        mentions = {}
+        for number, post in enumerate(event.get("evidence", []), 1):
+            excerpt = str(post.get("quote") or post.get("text") or "").strip()
+            if excerpt:
+                label = "What commenters mentioned" if post.get("source") == "YouTube" else "What posts and quote posts mentioned"
+                mentions.setdefault(label, []).append((number, excerpt[:180]))
+        if mentions:
+            with st.expander(t("What people mentioned"), expanded=True):
+                for label, excerpts in mentions.items():
+                    st.caption(t(label))
+                    for number, excerpt in excerpts:
+                        st.text(f"{number}. {excerpt}")
+                st.caption(t("Repost counts measure sharing. Quote-post commentary appears when its text was captured."))
         if event.get("selection_group") == "Community insight":
             st.info(t("Use fan discussion for audience insight. Use cleared material for the video."))
         if "material_score" in event:
@@ -270,8 +283,6 @@ def render_topic_review(event, trend, formatter=None):
                     field(t(label), text(event, name))
                     if numbers:
                         st.caption(t("Supporting excerpts {numbers}", numbers=", ".join(map(str, sorted(set(numbers))))))
-                else:
-                    field(t(label), t("Insufficient evidence"))
         with angle:
             field(t("Angle"), text(event, "angle"))
         signal = st.container()

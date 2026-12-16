@@ -857,6 +857,7 @@ def analyze(posts, timings=None):
          '"evidence":[{"id":1,"quote":"exact quote from the original post"}]}]}. '
          'For each demand or sentiment claim cite the IDs whose exact excerpts directly support it. '
          'A trailer title, hashtag list or promotional repost alone cannot support a player opinion. '
+         'Summarize concrete subjects raised in comment and quote-post text. A share count alone cannot tell you what its sharers said. '
         'When supported, include at least eight different editorial subjects, using distinct single-post leads if needed. '
         'Include evidence references for all clearly related posts in each topic, not only one representative example. '
         'An event needs two or more credible posts about one occurrence. A topic groups related posts without a shared occurrence.'

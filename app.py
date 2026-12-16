@@ -239,16 +239,10 @@ if node == "trends":
             language_label = language_names.get(primary_lang, "Unidentified" if primary_lang.startswith("und") or not primary_lang else "Other")
             source_languages.setdefault(post["source"], Counter())[language_label] += 1
         if source_languages:
-            for langs in source_languages.values():
-                rare = sum(count for lang, count in list(langs.items()) if count < 3 or lang.startswith("und"))
-                for lang in list(langs):
-                    if langs[lang] < 3 or lang.startswith("und"):
-                        del langs[lang]
-                if rare:
-                    langs[t("Other or undetermined")] += rare
             st.caption(t("Language distribution by source · {distribution}", distribution=" · ".join(
                 f"{source}: " + ", ".join(f"{count} {t(lang)}" for lang, count in sorted(langs.items()))
                 for source, langs in sorted(source_languages.items()))))
+            st.caption(t("Unidentified language includes short text, emoji-only posts and uncertain language detection. Percentages use all captured posts in the selected window."))
         with st.container(key="trend-metrics"):
             metrics = st.columns(3)
             metrics[0].metric(t("Captured posts in window"), coverage["total"])
