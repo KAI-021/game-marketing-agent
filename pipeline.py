@@ -806,7 +806,7 @@ GENSHIN_BACKUP_ANGLES = (
     ("Character builds and team roles", "新角色配装与队伍定位",
      r"配装|配队|圣遗物推荐|武器推荐|ビルド|パーティ編成|artifacts? set|team comp|support build|build de soutien|best weapon", "gameplay_issue"),
     ("Banner choices and pull budgets", "卡池取舍与原石规划",
-     r"抽卡规划|卡池取舍|原石(?:规划|预算|不够)|攒原石|抽谁|pull budget|sav(?:e|ing).{0,24}(?:pulls|primogems)|who to pull|ガチャ計画|原石.{0,8}(?:足り|貯め)", "other"),
+     r"抽卡规划|卡池取舍|原石(?:规划|预算|不够)|攒原石|抽谁|二选一|(?:anastasya|danica).{0,25}\b(?:or|versus)\b.{0,25}(?:anastasya|danica)|pull budget|sav(?:e|ing).{0,24}(?:pulls|primogems)|who to pull|ガチャ計画|原石.{0,8}(?:足り|貯め)", "other"),
     ("Music in the character previews", "角色预告的配乐与演唱",
      r"配乐|演唱|歌声|音楽|歌声|サントラ|\b(?:bgm|soundtrack|polnalyubvi|vocals)\b", "other"),
     ("Character interactions in the previews", "角色预告中的同框与互动",
@@ -1337,6 +1337,19 @@ def analyze(posts, timings=None):
             headline = f"{event.get('title_zh', '')} {event.get('title', '')}"
             if re.search(r"猜测|推测|玩家讨论|加强讨论|rumou?r|speculat|theori", headline, re.I):
                 event["event_type"] = "gameplay_issue"
+        if full_window[0]["game"] == "genshin":
+            headline = f"{event.get('title_zh', '')} {event.get('title', '')}"
+            if event.get("story_preview"):
+                event.update(event_type="story", angle="Explain the preview tag and the questions players asked about it.",
+                             angle_zh="解释前瞻标签的含义，并梳理玩家看完预告后提出的问题。",
+                             demand="Unverified", demand_zh="", sentiment="Unverified", sentiment_zh="",
+                             claim_refs={}, subtopics=[], subtopics_zh=[])
+            if (re.search(r"周边|实体商品|merch(?:andise)?|physical collectible", headline, re.I)
+                    and event.get("material_availability") == "in_game_capture"):
+                event["material_availability"] = "unknown"
+            if event.get("member_count", 0) <= 1 and re.search(r"争议|controversy", headline, re.I):
+                event["title_zh"] = re.sub(r"争议", "反馈", event["title_zh"])
+                event["title"] = re.sub(r"controversy", "feedback", event["title"], flags=re.I)
         annotate_event(event)
     for event in families:
         event["selection_group"] = selection_group(event)
@@ -1360,7 +1373,7 @@ def analyze(posts, timings=None):
             + min(3, event.get("international_discussion", 0).bit_length())
             + min(2, event.get("international_platforms", 0))
             + int(event["daily_stage"] == "Rising in sample")
-            + int(event["hot_post_qualified"]),
+            + int(event["hot_post_qualified"]) - 3 * int(bool(event.get("story_preview"))),
         ), reverse=True)
         shortlist = genshin_editorial_shortlist(editorial)
     else:
@@ -1401,6 +1414,8 @@ def polish_genshin_headlines(shortlist):
 
     rows = {}
     for index, event in enumerate(shortlist):
+        if event.get("story_preview"):
+            continue
         event["title_zh"] = normalize(event["title_zh"])
         summaries = list(dict.fromkeys(normalize(title) for title in event.get("subtopics_zh", []) if title))
         if "玩家讨论达妮卡与薇斯纳在预告片中的互动" in summaries:

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
 
 # Language-independent parent concepts. Keep editions in separate calendar years.
@@ -66,7 +67,13 @@ def matching_families(post, field="text"):
     body = re.sub(r"#[^\s#]+#?", "", text) if game == "genshin" else text
     for rule in rules.get("campaign_rules", []):
         if rule.get("story_pattern") and re.search(rule["story_pattern"], body):
-            yield (rule["story_name"], rule["edition"], game)
+            published = datetime.fromisoformat(post["published"].replace("Z", "+00:00"))
+            if published.tzinfo is None:
+                published = published.replace(tzinfo=timezone.utc)
+            before_release = published < datetime.fromisoformat(rule["story_available_at"])
+            teaser_reaction = bool(re.search(rule["story_teaser_pattern"], body))
+            name = rule["story_preview_name"] if before_release or teaser_reaction else rule["story_name"]
+            yield (name, rule["edition"], game)
             return
         if (re.search(rule["version_pattern"], body) and re.search(rule["overview_pattern"], body)
                 and not re.search(rule["standalone_pattern"], body) and sum(
@@ -252,6 +259,9 @@ def combine(events, posts):
                     and family(p, "video_title") == key for p in rows):
                 parent.update(event_type="official_update", attribution="official_trigger")
             parent["title_zh"] = f"{key[1]} 年" + {"Christmas": "圣诞活动", "IJL": " IJL 赛事", "First Kitchen": " First Kitchen 联动"}.get(key[0], key[0])
+            if any(rule.get("story_preview_name") == key[0] for rule in
+                   GAME_RULES.get(game, {}).get("campaign_rules", [])):
+                parent["story_preview"] = True
             if game == "genshin" and key[0] not in FAMILIES:
                 parent["title_zh"] = key[0]
                 parent["title"] = children[0]["title"]
