@@ -36,6 +36,9 @@ FANWORK_HASHTAGS = {
 }
 MIN_HOT_POST_ENGAGEMENT = 50
 MAX_ANALYSIS_POSTS = 240
+YOUTUBE_BACKFILL_DAYS = 14
+YOUTUBE_COMMENT_PAGES = 3
+LANGUAGE_IDENTIFIER = None
 HASHTAG_PATTERN = re.compile(r"(?<![\w/])#([\w-]{1,64})", re.UNICODE)
 
 
@@ -56,6 +59,80 @@ def post_hashtags(post):
         except json.JSONDecodeError:
             value = []
     return normalize_hashtags(post.get("text", ""), value if isinstance(value, list) else [])
+
+
+def filter_relevant_posts(game, posts):
+    """Keep game-specific evidence; a broad search query alone is not proof of relevance."""
+    config = GAMES.get(game, {})
+    aliases = [str(value).casefold() for value in config.get("content_aliases", []) if value]
+    tags = {str(value).casefold().lstrip("#") for value in config.get("tags", [])}
+    relevant, excluded = [], []
+    for post in posts:
+        # These comments come from the game's explicitly configured official channels.
+        # They are relevant player reactions, but never treated as official posts.
+        if post.get("source") == "YouTube":
+            relevant.append(post)
+            continue
+        text = str(post.get("text", "")).casefold()
+        post_tags = set(post_hashtags(post))
+        hit = bool(post_tags & tags)
+        if not hit:
+            for alias in aliases:
+                if re.search(r"[a-z0-9]", alias):
+                    if re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", text):
+                        hit = True
+                        break
+                elif alias in text:
+                    hit = True
+                    break
+        (relevant if hit else excluded).append(post)
+    metrics_by_source = {}
+    for post in relevant:
+        score = engagement_score(post)
+        if score is not None:
+            metrics_by_source.setdefault(post.get("source"), []).append(score)
+    for post in relevant:
+        scores = metrics_by_source.get(post.get("source"), [])
+        score = engagement_score(post)
+        post["engagement_percentile"] = (
+            sum(value <= score for value in scores) / len(scores) if score is not None and scores else None)
+        post["engagement_sample_size"] = len(scores)
+    return relevant, excluded
+
+
+def detect_language(text):
+    """Use script-aware detection plus a small local model; preserve short/uncertain as separate states."""
+    sample = re.sub(r"https?://\S+|[@#][\w.-]+", " ", str(text or "")).strip()
+    if not sample:
+        return "und_short"
+    if re.search(r"[\u3040-\u30ff]", sample):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af]", sample):
+        return "ko"
+    if re.search(r"[\u0e00-\u0e7f]", sample):
+        return "th"
+    if re.search(r"[\u4e00-\u9fff]", sample):
+        return "zh"
+    letters = re.findall(r"[^\W\d_]", sample, flags=re.UNICODE)
+    words = re.findall(r"[A-Za-zÀ-ž]+", sample)
+    if len(letters) < 10 and len(words) < 3:
+        return "und_short"
+    global LANGUAGE_IDENTIFIER
+    if LANGUAGE_IDENTIFIER is None:
+        try:
+            from langid.langid import LanguageIdentifier, model
+        except ImportError:
+            return "und_uncertain"
+        LANGUAGE_IDENTIFIER = LanguageIdentifier.from_modelstring(model, norm_probs=True)
+    try:
+        ranked = LANGUAGE_IDENTIFIER.rank(sample)
+    except (ValueError, TypeError):
+        return "und_uncertain"
+    if not ranked or ranked[0][1] < .65:
+        return "und_uncertain"
+    if len(ranked) > 1 and ranked[0][1] - ranked[1][1] < .15:
+        return "und_uncertain"
+    return ranked[0][0]
 
 
 def engagement_score(post):
@@ -91,10 +168,15 @@ def db():
         PRIMARY KEY(game, source, post_id));
     CREATE TABLE IF NOT EXISTS runs (
         game TEXT, source TEXT, time TEXT, status TEXT, count INTEGER, detail TEXT);
+    CREATE TABLE IF NOT EXISTS topic_decisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT, time TEXT, decision TEXT,
+        title TEXT, event_type TEXT, rationale TEXT, evidence_ids TEXT);
     """)
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         for table, columns in [("posts", {"instance": "TEXT", "hashtags": "TEXT DEFAULT '[]'",
+                                           "author_id": "TEXT",
+                                           "video_title": "TEXT",
                                            "likes": "INTEGER", "reposts": "INTEGER",
                                            "replies": "INTEGER", "quotes": "INTEGER"}), ("runs", {
             "distinct_count": "INTEGER", "inserted": "INTEGER",
@@ -180,7 +262,7 @@ def bluesky(config):
                     metrics = {"likes": metrics["likeCount"], "reposts": metrics["repostCount"],
                                "replies": metrics["replyCount"], "quotes": metrics["quoteCount"]}
                     yield (uri, url, ",".join(record.get("langs") or []), record["text"],
-                           record["createdAt"], None, tags, metrics)
+                           record["createdAt"], None, tags, metrics, item.get("author", {}).get("did"))
                 cursor = body.get("cursor")
                 if not cursor or cursor == params.get("cursor"):
                     break
@@ -198,7 +280,8 @@ def mastodon(config):
                 yield (item["uri"], item["url"], item.get("language") or "", " ".join(parser.parts),
                        item["created_at"], urlparse(base).hostname, tags,
                        {"likes": item.get("favourites_count", 0), "reposts": item.get("reblogs_count", 0),
-                        "replies": item.get("replies_count", 0), "quotes": None})
+                        "replies": item.get("replies_count", 0), "quotes": None},
+                       str(item.get("account", {}).get("id", "")) or None)
 
 
 def youtube_request(resource, key, **params):
@@ -229,25 +312,42 @@ def youtube(config, probe=False):
     attempted, accessible = 0, 0
     for channel in channels["items"]:
         uploads = channel["contentDetails"]["relatedPlaylists"]["uploads"]
-        videos = youtube_request("playlistItems", key, part="contentDetails",
-                                 playlistId=uploads, maxResults=1 if probe else 6)
+        videos = youtube_request("playlistItems", key, part="snippet,contentDetails",
+                                 playlistId=uploads, maxResults=1 if probe else 50)
         for item in videos["items"]:
+            video_date = item.get("contentDetails", {}).get("videoPublishedAt")
+            if not probe and video_date and utc(video_date) < now() - timedelta(days=YOUTUBE_BACKFILL_DAYS):
+                break
             ident = item["contentDetails"]["videoId"]
             attempted += 1
             try:
-                body = youtube_request("commentThreads", key, part="snippet", videoId=ident, order="time",
-                                       textFormat="plainText", maxResults=5 if probe else 50)
+                body = None
+                page_token = None
+                for _ in range(1 if probe else YOUTUBE_COMMENT_PAGES):
+                    params = {"part": "snippet", "videoId": ident, "order": "relevance",
+                              "textFormat": "plainText", "maxResults": 5 if probe else 50}
+                    if page_token:
+                        params["pageToken"] = page_token
+                    body = youtube_request("commentThreads", key, **params)
+                    for thread in body["items"]:
+                        comment = thread["snippet"]["topLevelComment"]
+                        snippet = comment["snippet"]
+                        comment_id = comment["id"]
+                        yield (comment_id, f"https://www.youtube.com/watch?v={ident}&lc={quote(comment_id)}",
+                               "", snippet["textDisplay"], snippet["publishedAt"], None, [],
+                               {"likes": int(snippet.get("likeCount") or 0),
+                                "reposts": 0,
+                                "replies": int(thread.get("snippet", {}).get("totalReplyCount") or 0),
+                                "quotes": 0}, (snippet.get("authorChannelId") or {}).get("value"),
+                               item.get("snippet", {}).get("title"))
+                    page_token = body.get("nextPageToken")
+                    if not page_token:
+                        break
             except APIError as exc:
                 if exc.reason == "commentsDisabled":
                     continue
                 raise
             accessible += 1
-            for thread in body["items"]:
-                comment = thread["snippet"]["topLevelComment"]
-                snippet = comment["snippet"]
-                comment_id = comment["id"]
-                yield (comment_id, f"https://www.youtube.com/watch?v={ident}&lc={quote(comment_id)}",
-                       "", snippet["textDisplay"], snippet["publishedAt"])
     if attempted and not accessible:
         raise ValueError("API comments are disabled on the selected videos")
     if probe and not attempted:
@@ -278,18 +378,24 @@ def save(conn, game, source, rows, origin):
         instance = extras[0] if extras and isinstance(extras[0], str) else None
         native_tags = extras[1] if len(extras) > 1 else (extras[0] if extras and isinstance(extras[0], (list, tuple)) else [])
         metrics = extras[2] if len(extras) > 2 and isinstance(extras[2], dict) else {}
+        author_id = str(extras[3]) if len(extras) > 3 and extras[3] else None
+        video_title = str(extras[4]) if len(extras) > 4 and extras[4] else None
         hashtags = normalize_hashtags(text, native_tags if isinstance(native_tags, (list, tuple)) else [])
-        valid.append((game, source, ident, url, lang.strip() or "und", text.strip(),
+        language = detect_language(text)
+        valid.append((game, source, ident, url, language, text.strip(),
                       published, origin, now().isoformat(), instance, json.dumps(hashtags, ensure_ascii=False),
-                      metrics.get("likes"), metrics.get("reposts"), metrics.get("replies"), metrics.get("quotes")))
+                      metrics.get("likes"), metrics.get("reposts"), metrics.get("replies"), metrics.get("quotes"),
+                      author_id, video_title))
     before = {row[0] for row in conn.execute("SELECT post_id FROM posts WHERE game=? AND source=?",
                                                (game, source))}
     conn.executemany(
         """INSERT INTO posts(game,source,post_id,url,lang,text,published,origin,collected,instance,hashtags,
-                              likes,reposts,replies,quotes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                              likes,reposts,replies,quotes,author_id,video_title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(game,source,post_id) DO UPDATE SET
              likes=COALESCE(excluded.likes,posts.likes), reposts=COALESCE(excluded.reposts,posts.reposts),
-             replies=COALESCE(excluded.replies,posts.replies), quotes=COALESCE(excluded.quotes,posts.quotes)""", valid)
+             replies=COALESCE(excluded.replies,posts.replies), quotes=COALESCE(excluded.quotes,posts.quotes),
+             author_id=COALESCE(excluded.author_id,posts.author_id),
+             video_title=COALESCE(excluded.video_title,posts.video_title)""", valid)
     inserted = len({row[2] for row in valid} - before)
     return len(valid), len({row[2] for row in valid}), inserted
 
@@ -361,6 +467,12 @@ def evidence(game, *, max_age_hours=None, since=None):
         rows = [dict(row) for row in conn.execute(
             "SELECT rowid AS id, * FROM posts WHERE " + " AND ".join(clauses) +
             " ORDER BY published DESC, rowid DESC", params)]
+        for post in rows:
+            if not post.get("lang") or post["lang"] == "und":
+                post["lang"] = detect_language(post.get("text", ""))
+                conn.execute("UPDATE posts SET lang=? WHERE game=? AND source=? AND post_id=?",
+                             (post["lang"], post["game"], post["source"], post["post_id"]))
+        conn.commit()
     metrics_by_source = {}
     for post in rows:
         score = engagement_score(post)
@@ -412,6 +524,18 @@ def runs(game):
         return [dict(row) for row in conn.execute(
             "SELECT * FROM runs WHERE game=? AND time >= ? ORDER BY time DESC",
             (game, (now() - timedelta(days=4)).isoformat()))]
+
+
+def log_topic_decision(game, event, decision, rationale=""):
+    with closing(db()) as conn, conn:
+        conn.execute(
+            "INSERT INTO topic_decisions(game,time,decision,title,event_type,rationale,evidence_ids) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (game, now().isoformat(), decision, event.get("title", ""),
+             event.get("event_type", ""), str(rationale or "").strip(),
+             json.dumps([post.get("post_id") or post.get("id") for post in event.get("evidence", [])],
+                        ensure_ascii=False)),
+        )
 
 
 def baseline(posts):
@@ -480,13 +604,20 @@ def analyze(posts):
         if score is not None:
             metrics_by_source.setdefault(post["source"], []).append(score)
     data = []
+    author_refs = {}
     for post in posts:
         score = engagement_score(post)
         source_scores = metrics_by_source.get(post["source"], [])
         percentile = post.get("engagement_percentile")
         if percentile is None and score is not None and source_scores:
             percentile = sum(value <= score for value in source_scores) / len(source_scores)
+        author_key = None
+        if post.get("author_id"):
+            identity = (post.get("source"), post.get("instance"), post["author_id"])
+            author_key = author_refs.setdefault(identity, f"author-{len(author_refs) + 1}")
         data.append({**{key: post[key] for key in ("id", "lang", "text", "published", "source")},
+                     "author_ref": author_key,
+                     "official_video_title": post.get("video_title") if post.get("source") == "YouTube" else None,
                      "hashtags": post_hashtags(post),
                      "engagement": {key: post.get(key) for key in ("likes", "reposts", "replies", "quotes")},
                      "engagement_score": score, "engagement_percentile_in_analyzed_window": percentile,
@@ -525,6 +656,8 @@ def analyze(posts):
         'fanfiction, stream audience reactions, personal anecdotes, isolated complaints, and generic gameplay talk '
         'may appear as clearly labeled community leads when supported by evidence, but must not be presented as official '
         'game news or as a verified promotional hotspot. '
+        'For YouTube records, official_video_title is context from the configured game channel; comments remain player evidence. '
+        'Treat that title as an official-event anchor only when the exact named topic is present in the title. '
         'Treat official announcements and promotional posts as important event discovery evidence, but label them '
         'as official/promotional sources and do not present them as organic player response. For an organic hot-topic '
         'recommendation, require a cited post in the top 10 percent of the analyzed discussion window for that '
@@ -536,10 +669,11 @@ def analyze(posts):
         'selected by observed engagement and concrete content anchors. Label these as single-post leads; do not imply '
         'they are hot or represent consensus. Never merge unrelated posts just to fill eight slots. '
         'Use supplied likes, reposts, replies, quotes, engagement_score, and per-source percentile computed over the '
-        'full filtered discussion window before the model input cap as observed interaction signals. Prioritize posts '
-        'in the top 10 percent of that full-window platform sample when their score is at least 50. Do not compare raw totals between different platforms. If metrics are missing, do not infer them from '
+        'filtered candidate sample as observed interaction signals. Prioritize posts in the top 10 percent of that '
+        'platform sample when their score is at least 50. Do not compare raw totals between different platforms. If metrics are missing, do not infer them from '
         'post count. Never call a topic viral or claim reach; say "high engagement in this sample" only when metrics '
         'support it. Rank measured engagement first, then recency and concrete topic specificity. '
+        'Use author_ref only to count independently identified accounts; missing author_ref means unknown, not a new author. '
         'For Chinese output, use idiomatic mainland-Chinese game/community wording. Preserve all proper nouns in their '
         'original script in the title and keywords. Do not transliterate Japanese kanji into invented Chinese terms. '
         'When an official Chinese localization is established in the evidence, it may be given after the original name '
@@ -569,6 +703,9 @@ def analyze(posts):
         'Return a JSON object {"events":[{"kind":"event|topic|single","title":"concise English title", '
         '"title_zh":"", "request_type":"explicit|inferred|none", "demand":"", "demand_zh":"", '
         '"sentiment":"", "sentiment_zh":"", "angle":"", "angle_zh":"", '
+        '"event_type":"official_update|collaboration|esports|gameplay_issue|story|fanwork|creator|other", '
+        '"material_availability":"official_assets|in_game_capture|player_created|unknown", '
+        '"attribution":"official_trigger|player_led|unclear", '
         '"topic_terms":["verbatim name from cited post"], "marketing_fit":"high|medium|low", '
         '"source_type":"player|official|creator|unknown", '
         '"heat_label":"Hot discussion|Early lead|Official announcement|Not a hot topic", '
@@ -579,10 +716,11 @@ def analyze(posts):
         'Do not mix official/promotional posts into organic-player groups. Include official promotional content only '
         'as a separately labeled item when its supplied engagement is high within the source sample. Avoid forced grouping.'
         'Prefer evidence from multiple sources, but do not discard a useful single-platform topic. Return the strongest '
-        'promotional topics first. Rank candidates using this priority: (1) distinct post count for the same concrete '
-        'topic, (2) recency and repeated activity across time windows, (3) specific named character, event, update, '
-        'collaboration, or reward, (4) language and platform breadth, (5) evidence for a promotional angle. Do not '
-        'rank fan content or general chatter as a campaign opportunity. A recent-only sample means the topic is active; '
+        'promotional topics first. Rank candidates using this priority: (1) observed likes, replies, reposts and quotes '
+        'on cited posts within their platform, (2) distinct post count for the same concrete topic, '
+        '(3) recency and repeated activity across time windows, (4) specific named character, event, update, '
+        'collaboration, or reward, (5) language and platform breadth, (6) evidence for a promotional angle. '
+        'Keep fan content and general chatter clearly labeled as community leads, and rank them below concrete game-content topics. A recent-only sample means the topic is active; '
         'do not call it a rise or decline unless both windows have collection coverage. Mark only truly unsupported '
         'facts Unverified.', {"posts": data, "repeated_hashtag_groups": shared_hashtags})
     indexed = {p["id"]: p for p in posts}
@@ -627,6 +765,16 @@ def analyze(posts):
             elif heat_label not in {"Hot discussion", "Early lead", "Not a hot topic"}:
                 heat_label = "Hot discussion"
             evidence_posts = list(checked.values())
+            official_titles = [post.get("video_title", "") for post in evidence_posts
+                               if post.get("source") == "YouTube" and post.get("video_title")]
+            official_title_match = any(
+                len(term) >= 3 and term.casefold() in title.casefold()
+                for term in topic_terms for title in official_titles)
+            known_authors = {(post.get("source"), post.get("instance"), post.get("author_id"))
+                             for post in evidence_posts if post.get("author_id")}
+            evidence_platforms = {post.get("source") for post in evidence_posts if post.get("source")}
+            evidence_languages = {str(post.get("lang", "")).split(",", 1)[0].split("-", 1)[0].lower()
+                                  for post in evidence_posts if post.get("lang") and not post["lang"].startswith("und")}
             fanwork_posts = 0
             for post in evidence_posts:
                 tags = set(post_hashtags(post))
@@ -652,16 +800,31 @@ def analyze(posts):
             marketing_fit = event.get("marketing_fit", "medium")
             if marketing_fit not in {"high", "medium", "low"}:
                 marketing_fit = "medium"
+            event_type = event.get("event_type", "other")
+            allowed_event_types = {"official_update", "collaboration", "esports", "gameplay_issue",
+                                   "story", "fanwork", "creator", "other"}
+            if event_type not in allowed_event_types:
+                event_type = "other"
+            material_availability = event.get("material_availability", "unknown")
+            if material_availability not in {"official_assets", "in_game_capture", "player_created", "unknown"}:
+                material_availability = "unknown"
+            attribution = event.get("attribution", "unclear")
+            if attribution not in {"official_trigger", "player_led", "unclear"}:
+                attribution = "unclear"
+            if official_title_match:
+                attribution = "official_trigger"
+            elif attribution == "official_trigger" and not any(
+                    post.get("origin") == "official" or post.get("source_type") == "official"
+                    for post in evidence_posts):
+                attribution = "unclear"
             # YouTube evidence here consists of comments on configured official
             # channels' videos. It is player discussion, never an official post.
             content_label = "Fan-created content" if fanwork_dominated else "Game/community discussion"
             if any(post.get("source") == "YouTube" for post in evidence_posts):
                 source_type = "player"
-                heat_label = "YouTube comment discussion"
             elif any(post.get("source") in {"Bluesky", "Mastodon"} for post in evidence_posts):
                 source_type = "unknown"
-                heat_label = "Public social discussion"
-            elif fanwork_dominated:
+            if fanwork_dominated:
                 heat_label = "Fan-created community content"
             elif high_engagement:
                 heat_label = "High engagement in sample"
@@ -672,6 +835,9 @@ def analyze(posts):
             events.append({**texts, **localized, "request_type": request_type,
                            "topic_terms": topic_terms,
                            "kind": kind, "source_type": source_type,
+                           "event_type": event_type,
+                           "material_availability": material_availability,
+                           "attribution": attribution,
                            "heat_label": heat_label, "marketing_fit": marketing_fit,
                            "engagement_percentile": best_percentile,
                            "max_observed_interactions": max(
@@ -679,8 +845,17 @@ def analyze(posts):
                            "hot_post_qualified": high_engagement,
                            "fanwork_dominated": fanwork_dominated,
                            "content_label": content_label,
+                           "distinct_authors": len(known_authors),
+                           "author_count_known": len(known_authors),
+                           "platform_count": len(evidence_platforms),
+                           "language_count": len(evidence_languages),
+                           "youtube_comment_context": any(post.get("source") == "YouTube"
+                                                           for post in evidence_posts),
                            "evidence": evidence_posts})
-    events.sort(key=lambda event: (event["engagement_percentile"], len(event["evidence"])), reverse=True)
+    events.sort(key=lambda event: (
+        event["hot_post_qualified"], event["engagement_percentile"],
+        event["distinct_authors"], event["platform_count"],
+        len(event["evidence"]), event["max_observed_interactions"]), reverse=True)
     return events
 
 

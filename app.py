@@ -26,7 +26,7 @@ from workflow import shot_brief, step
 
 st.set_page_config(page_title="Game Marketing Agents", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
-HOT_TOPIC_REVISION = "eight-evidence-candidates-v3"
+HOT_TOPIC_REVISION = "relevance-authors-v5"
 
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}
@@ -99,17 +99,27 @@ if node == "trends":
     state["discussion_window"] = age
     window = p.discussion_start(age)
     posts, history = p.evidence(game, since=window), p.runs(game)
+    analysis_posts, excluded_posts = p.filter_relevant_posts(game, posts)
     coverage = p.evidence_coverage(game, window)
-    counts = Counter(lang for post in posts for lang in post["lang"].split(",") if lang != "und")
+    counts = Counter(str(post["lang"]).split(",", 1)[0].split("-", 1)[0].lower()
+                     for post in posts if post.get("lang") and not post["lang"].startswith("und"))
     automatic_sources = {post["source"] for post in posts if post["origin"] == "automatic"}
     language_names = {"ja": "Japanese", "en": "English", "zh": "Chinese", "zh-cn": "Chinese",
                       "zh-tw": "Chinese", "zh-hans": "Chinese", "zh-hant": "Chinese"}
     source_languages = {}
     for post in posts:
         primary_lang = post["lang"].split(",", 1)[0].strip().lower()
+        primary_lang = primary_lang.split("-", 1)[0]
         language_label = language_names.get(primary_lang, primary_lang or "und")
         source_languages.setdefault(post["source"], Counter())[language_label] += 1
     if source_languages:
+        for langs in source_languages.values():
+            rare = sum(count for lang, count in list(langs.items()) if count < 3 or lang.startswith("und"))
+            for lang in list(langs):
+                if langs[lang] < 3 or lang.startswith("und"):
+                    del langs[lang]
+            if rare:
+                langs[t("Other or undetermined")] += rare
         st.caption(t("Language distribution by source · {distribution}", distribution=" · ".join(
             f"{source}: " + ", ".join(f"{count} {lang}" for lang, count in sorted(langs.items()))
             for source, langs in sorted(source_languages.items()))))
@@ -117,7 +127,7 @@ if node == "trends":
         metrics = st.columns(3)
         metrics[0].metric(t("Captured posts in window"), coverage["total"])
         metrics[1].metric(t("Automatic sources in sample"), len(automatic_sources))
-        metrics[2].metric(t("Language labels in sample"), len(counts))
+        metrics[2].metric(t("Languages with at least 3 posts"), sum(value >= 3 for value in counts.values()))
     if coverage["total"]:
         first, last = (p.utc(coverage[key]).astimezone(p.BEIJING).strftime("%Y-%m-%d %H:%M")
                        for key in ("earliest", "latest"))
@@ -169,6 +179,9 @@ if node == "trends":
                           x=hour, y=available, color=blue_series[:len(available)])
         st.dataframe(hour_rows, hide_index=True)
     if posts:
+        if excluded_posts:
+            st.caption(t("Relevance filter · {kept} posts retained and {excluded} excluded from topic analysis; source records remain available below.",
+                         kept=len(analysis_posts), excluded=len(excluded_posts)))
         with st.expander(t("Source evidence and rules baseline")):
             st.dataframe([{k: row[k] for k in ("id", "source", "lang", "published", "text", "url")}
                           | {"instance": row["instance"], "likes": row.get("likes"),
@@ -177,14 +190,16 @@ if node == "trends":
                          column_config={**labels_for("id", "source", "lang", "published", "text", "instance"),
                                         **labels_for("likes", "reposts", "replies"),
                                         "url": st.column_config.LinkColumn(t("Original post"))})
-            groups = p.baseline(posts)
+            groups = p.baseline(analysis_posts)
             st.write(t("The rules baseline produced {total} groups and merged {merged} groups.",
                        total=len(groups), merged=sum(len(group) > 1 for group in groups)))
             st.json([group for group in groups if len(group) > 1])
-        if st.button(t("Analyze and suggest topics"), type="primary", icon=":material/auto_awesome:", key=f"analyze-{game}"):
+        if not analysis_posts:
+            st.warning(t("No posts passed the game-relevance filter. Check aliases or source queries before analyzing."))
+        if analysis_posts and st.button(t("Analyze and suggest topics"), type="primary", icon=":material/auto_awesome:", key=f"analyze-{game}"):
             try:
                 with st.spinner(t("Grouping posts and checking exact quotes")):
-                    state["events"] = step(state, "Trend analysis agent", lambda: p.analyze(posts))
+                    state["events"] = step(state, "Trend analysis agent", lambda: p.analyze(analysis_posts))
                     state["event_window"] = age
                     state["event_revision"] = HOT_TOPIC_REVISION
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -200,10 +215,10 @@ if node == "trends":
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Candidate ordering rubric"))
         options = {
-            t("Candidate {index} · {title} · {count} posts · {heat} · max {interactions} interactions", index=i + 1,
+            t("{title} · {count} posts · {heat} · {type}",
               title=localized_event_title(candidate), count=len(candidate.get("evidence", [])),
               heat=t(candidate.get("heat_label", "Early lead")),
-              interactions=candidate.get("max_observed_interactions", 0)): i
+              type=t(candidate.get("event_type", "other"))): i
             for i, candidate in enumerate(events)
         }
         st.caption(t("If none of these topics fits, you can create a manual topic below."))
@@ -218,8 +233,10 @@ if node == "trends":
             language = st.session_state.get("interface-language", "zh")
             angle = st.text_area(t("Edit the proposed angle"), height=110, value=localized_event_field(event, "angle"),
                                   key=f"angle-{game}-{language}-{sha(event['title'].encode())[:10]}")
+            review_note = st.text_input(t("Review note (optional)"), key=f"review-note-{game}-{selected}")
             approve, reject = st.columns([3, 1], gap="small")
             if approve.button(t("Approve and open Script Writer"), type="primary", icon=":material/arrow_forward:", use_container_width=True, key=f"choose-{game}", disabled=not angle.strip()):
+                p.log_topic_decision(game, event, "approved", review_note)
                 for key in ("draft", "revision", "voices", "rough", "before", "preview", "visual_matches"):
                     state.pop(key, None)
                 approved_event = {**event, "angle": angle.strip()}
@@ -234,6 +251,7 @@ if node == "trends":
                 st.session_state["workflow_node"] = "writer"
                 st.rerun()
             if reject.button(t("Reject candidate"), icon=":material/close:", use_container_width=True, key=f"reject-{game}"):
+                p.log_topic_decision(game, event, "rejected", review_note)
                 remaining = [item for i, item in enumerate(events) if i != selected]
                 state["events"] = remaining
                 st.rerun()

@@ -172,8 +172,19 @@ def render_topic_review(event, trend, formatter=None):
         heat_label = event.get("heat_label")
         if heat_label:
             st.caption(t(heat_label))
+        if event.get("event_type"):
+            st.caption(t("Topic type · {type}", type=t(event["event_type"])))
+        if event.get("material_availability"):
+            st.caption(t("Material lead · {value}", value=t(event["material_availability"])))
+        if event.get("attribution"):
+            st.caption(t("Trigger attribution · {value}", value=t(event["attribution"])))
         if event.get("content_label"):
             st.caption(t(event["content_label"]))
+        st.caption(t("Evidence breadth · {posts} posts · {authors} identified authors · {platforms} platforms · {languages} languages",
+                     posts=len(event.get("evidence", [])), authors=event.get("distinct_authors", 0),
+                     platforms=event.get("platform_count", 0), languages=event.get("language_count", 0)))
+        if event.get("distinct_authors", 0) < len(event.get("evidence", [])):
+            st.caption(t("Author counts include only accounts exposed by the source; missing identities are not counted as separate people."))
         if event.get("source_type") == "official":
             st.info(t("This is an official announcement, not organic player discussion."))
         metrics = [post for post in event.get("evidence", [])
@@ -254,5 +265,7 @@ def render_topic_review(event, trend, formatter=None):
                     with comment, st.container(key=f"review-comment-{index}"):
                         st.link_button(t("Locate this comment"), link["comment"], icon=":material/forum:",
                                        help=t("Opens the comment permalink on YouTube"), use_container_width=True)
+                if post.get("video_title"):
+                    st.caption(t("Configured channel video context · {title}", title=post["video_title"]))
                 st.markdown(f'<blockquote class="evidence-quote">{escape(str(post.get("quote", "")))}</blockquote>',
                             unsafe_allow_html=True)
