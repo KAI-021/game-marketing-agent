@@ -295,6 +295,8 @@ def render_topic_review(event, trend, formatter=None):
                         f'<div class="signal-count">{escape(str(trend["latest_24h"]))}'
                         f'<small>{escape(t("Latest 24 hours"))}</small></div></div>', unsafe_allow_html=True)
             st.caption(t(trend["reason"]))
+    if not event.get("evidence") and event.get("method") == "manual":
+        return
     with st.expander(t("Source evidence")):
         evidence_sources = {post.get("source") for post in event.get("evidence", [])}
         if "YouTube" in evidence_sources:

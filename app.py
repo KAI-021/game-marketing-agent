@@ -350,18 +350,18 @@ if node == "trends":
                 st.caption(t("Showing {shown} of {total} candidates · {main} recommended · {insight} community insights",
                              shown=len(automatic), total=automatic[0]["distribution"]["events"], main=counts["Recommended"],
                              insight=counts["Community insight"]))
-    if posts:
+    with st.container():
         with st.expander(t("Create a manual candidate"), expanded=False):
-            st.caption(t("If you are not satisfied with the recommended topics, choose the posts that support your own topic."))
+            st.caption(t("Enter a title and angle. Source posts are optional."))
             if state.get("topic"):
                 st.caption(t("The confirmed workflow topic stays unchanged while you add another candidate."))
             selectable = {f"{post['id']} · {post['text'][:65]}": post["id"] for post in posts}
-            labels = st.multiselect(t("Select evidence posts"), list(selectable), key=f"evidence-pick-{game}")
+            labels = st.multiselect(t("Source posts (optional)"), list(selectable), key=f"evidence-pick-{game}") if selectable else []
             marked = {selectable[label] for label in labels}
             manual_title = st.text_input(t("Candidate title"), key=f"human-title-{game}")
             manual_angle = st.text_input(t("Angle"), key=f"human-angle-{game}")
             if st.button(t("Add manual candidate"), key=f"human-add-{game}",
-                         disabled=not (marked and manual_title.strip() and manual_angle.strip())):
+                         disabled=not (manual_title.strip() and manual_angle.strip())):
                 if state.get("event_window") != age or state.get("event_revision") != HOT_TOPIC_REVISION:
                     state["events"] = []
                 state["event_window"] = age

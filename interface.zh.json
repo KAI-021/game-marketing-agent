@@ -51,6 +51,8 @@
   "Workflow topic · {title}": "当前工作流选题：{title}",
   "Language distribution by source · {distribution}": "按来源统计的语言分布 · {distribution}",
   "Select evidence posts": "选择证据帖",
+  "Enter a title and angle. Source posts are optional.": "填写标题和切入角度即可，原帖选填。",
+  "Source posts (optional)": "参考原帖（选填）",
   "Candidate title": "候选选题标题",
   "Player excitedly anticipates Identity V Christmas event on the 17th": "玩家期待《第五人格》17日圣诞活动",
   "Angle": "切入角度",
