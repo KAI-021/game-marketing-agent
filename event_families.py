@@ -30,22 +30,25 @@ def canonical_names(game, text):
     return text
 
 
-def family(post, field="text"):
+def matching_families(post, field="text"):
     text = post.get(field) or ""
     game = post.get("game")
     text = canonical_names(game, text).casefold()
+    for name, aliases in GAME_RULES.get(game, {}).get("event_aliases", {}).items():
+        if any(alias.casefold() in text for alias in aliases):
+            yield (name, post["published"][:4], game)
     for rule in GAME_RULES.get(game, {}).get("campaign_rules", []):
         named = any(name.casefold() in text for name in rule["entities"])
         context = any(term.casefold() in text for term in rule["contexts"])
         if re.search(rule["version_pattern"], text) or (named and context):
-            return (rule["name"], rule["edition"], game)
-    for name, aliases in GAME_RULES.get(post.get("game"), {}).get("event_aliases", {}).items():
-        if any(alias.casefold() in text.casefold() for alias in aliases):
-            return (name, post["published"][:4], post.get("game"))
+            yield (rule["name"], rule["edition"], game)
     for name, pattern in FAMILIES.items():
         if re.search(pattern, text, re.I):
-            return (name, post["published"][:4], post.get("game"))
-    return None
+            yield (name, post["published"][:4], game)
+
+
+def family(post, field="text"):
+    return next(matching_families(post, field), None)
 
 
 def balanced_sample(posts, limit=192):
@@ -145,11 +148,12 @@ def combine(events, posts):
     families = defaultdict(list)
     contexts = defaultdict(set)
     for post in posts:
-        key = family(post, "text")
-        title_key = family(post, "video_title")
-        if title_key and key != title_key:
+        direct = tuple(matching_families(post))
+        for title_key in matching_families(post, "video_title"):
+            if title_key in direct:
+                continue
             contexts[title_key].add(post["id"])
-        if key:
+        for key in direct:
             families[key].append(post)
     grouped = {}
     for i, event in enumerate(events):
@@ -189,8 +193,13 @@ def combine(events, posts):
         parent = children[0].copy()
         quotes = {p["id"]: p for e in children for p in e["evidence"]}
         members = {p["id"]: p for p in families.get(key, [])}
-        members.update({p["id"]: p for ident in quotes for p in similar.get(ident, [])})
-        members.update(quotes)
+        if key[0] in GAME_RULES.get(key[-1], {}).get("version_topics", {}) and members:
+            quotes = {ident: post for ident, post in quotes.items() if ident in members}
+            if not quotes:
+                quotes = {p["id"]: dict(p, quote=p["text"].strip()[:160]) for p in list(members.values())[:4]}
+        else:
+            members.update({p["id"]: p for ident in quotes for p in similar.get(ident, [])})
+            members.update(quotes)
         parent["context_ids"] = sorted(contexts.get(key, set()) - members.keys())
         rows = list(members.values())
         if key in families:

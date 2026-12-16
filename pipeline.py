@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from event_families import balanced_sample, canonical_names, combine, family, merge_reviewed, video
+from event_families import balanced_sample, canonical_names, combine, family, matching_families, merge_reviewed, video
 
 import requests
 from dotenv import load_dotenv
@@ -89,7 +89,8 @@ def filter_relevant_posts(game, posts):
             continue
         text = str(post.get("text", "")).casefold()
         post_tags = set(post_hashtags(post))
-        hit = bool(post_tags & tags)
+        hit = bool(post_tags & tags) or any(
+            key[0] in config.get("version_topics", {}) for key in matching_families(post))
         if not hit:
             for alias in aliases:
                 if re.search(r"[a-z0-9]", alias):
@@ -677,7 +678,7 @@ def annotate_event(event):
         "heat": 3 if event["hot_post_qualified"] else int(strong),
         "growth": 2 if event["daily_stage"] == "Rising in sample" else 0,
         "material": event["material_score"],
-        "type": 2 if event["event_type"] in {"official_update", "collaboration"} else 0,
+        "type": 2 if event["event_type"] in {"official_update", "collaboration", "gameplay_issue"} else 0,
         "anchor": anchor_priority,
     }
     event["rank_score"] = sum(event["score_breakdown"].values())

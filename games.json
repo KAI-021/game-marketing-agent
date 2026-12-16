@@ -73,6 +73,14 @@
         "Danika"
       ]
     },
+    "version_topics": {
+      "达妮卡角色讨论": "story",
+      "Anastasya 角色讨论": "story"
+    },
+    "event_aliases": {
+      "达妮卡角色讨论": ["达妮卡"],
+      "Anastasya 角色讨论": ["Anastasya"]
+    },
     "campaign_rules": [
       {
         "name": "7.3 版本与角色预告",
@@ -105,6 +113,9 @@
       "\"Identity V\"",
       "IDV survivor",
       "IDV hunter",
+      "Roy Kafe",
+      "Crossroads of Redemption",
+      "救赎的歧路",
       "第五人格",
       "第五人格 联动",
       "第五人格 新角色",

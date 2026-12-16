@@ -331,20 +331,20 @@ if node == "trends":
     if events:
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Recommendations use editorial scores based on discussion volume, engagement, growth and production feasibility."))
-            if game == "identityv":
+            if p.GAMES[game].get("version_topics"):
                 version_topics = set(p.GAMES[game].get("version_topics", {}))
                 coverage_rows = {name: [0, 0, set(), 0] for name in version_topics}
                 for post in analysis_posts:
-                    body = p.family(post)
-                    title = p.family(post, "video_title")
-                    if body and body[0] in coverage_rows:
-                        row = coverage_rows[body[0]]
+                    body = {key[0] for key in p.matching_families(post)}
+                    title = {key[0] for key in p.matching_families(post, "video_title")}
+                    for name in body.intersection(coverage_rows):
+                        row = coverage_rows[name]
                         row[0] += 1
                         if post.get("author_id"):
                             row[2].add((post["source"], post.get("instance"), post["author_id"]))
                         row[3] = max(row[3], p.engagement_score(post) or 0)
-                    if title and title != body and title[0] in coverage_rows:
-                        coverage_rows[title[0]][1] += 1
+                    for name in (title - body).intersection(coverage_rows):
+                        coverage_rows[name][1] += 1
                 for name, (direct, context, authors, peak) in sorted(coverage_rows.items()):
                     st.caption(t("{name} · {direct} direct posts · {authors} accounts · {context} title-only links · peak observed interactions {peak}",
                                  name=name, direct=direct, authors=len(authors), context=context, peak=peak))
