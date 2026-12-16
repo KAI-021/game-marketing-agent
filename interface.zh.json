@@ -379,6 +379,8 @@
   "Return to recommendation": "返回主推荐",
   "Weak signal": "待观察选题",
   "All editorial topics": "全部可选题",
+  "Hot in captured sample": "本次采样热门",
+  "A hot topic in this sample requires three independent accounts with distinct discussion and a supporting post with at least 50 observed interactions in its platform's top 10%, among at least five measured posts.": "本次采样热门需有至少 3 个独立账号发表不同正文，且至少一条支持帖互动达到 50 次、位于同平台有互动数据的样本前 10%。该平台至少需有 5 条可比较样本。",
   "Ranking prioritizes distinct discussion across accounts. Identical text after removing links, tags and punctuation counts once. Gameplay, updates and story lead among topics with similar coverage.": "排序优先看有多少账号独立讨论。去掉链接、标签和标点后相同的文案只计一次。讨论覆盖相近时，优先推荐玩法、版本和剧情。",
   "Deduplicated discussion · {posts} distinct texts · {authors} identified accounts": "讨论去重后 · {posts} 条不同正文 · {authors} 个可识别账号",
   "Christmas": "圣诞活动",

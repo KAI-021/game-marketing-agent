@@ -257,7 +257,7 @@ def render_topic_review(event, trend, formatter=None):
             for source, totals in sorted(interactions_by_source.items()):
                 st.caption(t("Observed interactions · {source}: {likes} likes · {reposts} reposts · {replies} replies · {quotes} quotes",
                              source=source, **totals))
-        if event.get("heat_label") != "High engagement in sample" and len(event.get("evidence", [])) < 3 and event.get("source_type") != "official":
+        if not event.get("hot_post_qualified") and event.get("member_count", len(event.get("evidence", []))) < 3 and event.get("source_type") != "official":
             st.caption(t("Early lead only · fewer than 3 matching posts; not classified as a hot topic."))
         topic_terms = event.get("topic_terms", [])
         if topic_terms:

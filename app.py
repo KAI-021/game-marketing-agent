@@ -325,6 +325,7 @@ if node == "trends":
     if events:
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Ranking prioritizes distinct discussion across accounts. Identical text after removing links, tags and punctuation counts once. Gameplay, updates and story lead among topics with similar coverage."))
+            st.caption(t("A hot topic in this sample requires three independent accounts with distinct discussion and a supporting post with at least 50 observed interactions in its platform's top 10%, among at least five measured posts."))
             if p.GAMES[game].get("version_topics"):
                 version_topics = set(p.GAMES[game].get("version_topics", {}))
                 coverage_rows = {name: [0, 0, set(), 0] for name in version_topics}

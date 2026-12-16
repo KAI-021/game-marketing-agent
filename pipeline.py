@@ -664,6 +664,7 @@ def selection_group(event):
 def annotate_event(event):
     distinct_texts = set()
     discussion_accounts = set()
+    independent_posts = []
     for post in event["member_times"]:
         if fanwork_post(post):
             continue
@@ -672,6 +673,7 @@ def annotate_event(event):
         if not signature or signature in distinct_texts:
             continue
         distinct_texts.add(signature)
+        independent_posts.append(post)
         if post.get("author_id"):
             discussion_accounts.add((post["source"], post.get("instance"), post["author_id"]))
     event["distinct_discussion_texts"] = len(distinct_texts)
@@ -679,23 +681,25 @@ def annotate_event(event):
     end = now().astimezone(BEIJING).date()
     days = [end - timedelta(days=n) for n in range(30, 0, -1)]
     counts = {}
-    for post in event["member_times"]:
+    for post in independent_posts:
         day = utc(post["published"]).astimezone(BEIJING).date()
         counts[day] = counts.get(day, 0) + 1
     daily = [counts.get(day, 0) for day in days]
     event["daily"] = {str(day): n for day, n in zip(days, daily)}
     prior, recent = sum(daily[-6:-3]), sum(daily[-3:])
     stage = "Sparse observations"
-    if prior + recent >= 8 and event["distinct_authors"] >= 3 and sum(bool(day) for day in daily[-6:]) >= 3:
+    if prior + recent >= 8 and len(discussion_accounts) >= 3 and sum(bool(day) for day in daily[-6:]) >= 3:
         stage = "Stable in sample"
         if recent - prior >= max(2, prior * .3):
             stage = "Rising in sample"
         elif prior - recent >= max(2, prior * .3):
             stage = "Declining in sample"
     event["daily_stage"] = stage
-    strong = event["member_count"] >= 3 and event["distinct_authors"] >= 2
+    strong = len(discussion_accounts) >= 3 and len(distinct_texts) >= 3
+    event["hot_post_qualified"] = bool(strong and event["hot_post_qualified"]
+                                      and selection_group(event) == "Recommended")
     event["tier"] = (3 if event["hot_post_qualified"] else 2 if stage == "Rising in sample" else 1) if strong else 0
-    event["heat_label"] = ("", "Repeated discussion", "Rising in sample", "High engagement in sample")[event["tier"]]
+    event["heat_label"] = ("", "Repeated discussion", "Rising in sample", "Hot in captured sample")[event["tier"]]
     event["material_score"] = {"in_game_capture": 2, "official_assets": 1}.get(event["material_availability"], 0)
     if event["event_type"] in {"esports", "fanwork"}:
         event["material_score"] = 0
