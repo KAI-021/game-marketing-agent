@@ -304,7 +304,7 @@
   "Import existing posts (optional)": "手动导入已有讨论（可选）",
   "Choose file": "选择JSON文件",
   "Import posts": "导入讨论数据",
-  "How candidates are ordered": "查看候选排序依据",
+  "How candidates are ordered": "排序先看：主题一致且相关帖子较多；再看近期活跃或升温、玩家关注点是否清楚，最后看选题角度是否新颖且可执行。跨平台印证用于加分和同分参考；单帖线索排在多帖主题之后。候选标题后的数字是支撑帖数。只有 1–2 条时作为初步话题线索，不代表已形成广泛热点。",
   "No automatically captured sample is available in the two comparison windows.": "两个对比时段内没有可用于判断趋势的自动采集样本。",
   "Evidence JSON": "讨论数据（JSON）",
   "200 MB per file · JSON only": "单文件不超过200MB · 仅支持JSON",
