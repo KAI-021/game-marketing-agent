@@ -65,6 +65,28 @@ def post_hashtags(post):
     return normalize_hashtags(post.get("text", ""), value if isinstance(value, list) else [])
 
 
+VIDEO_TIMESTAMP = re.compile(r"(?<![\d:])\d{1,3}:[0-5]\d(?::[0-5]\d)?(?![\d:])")
+
+
+def youtube_timestamp_index(post):
+    """Recognize chapter markers and short labels while retaining written reactions."""
+    if post.get("source") != "YouTube":
+        return False
+    lines = [line.strip() for line in post["text"].splitlines() if line.strip()]
+    if not lines:
+        return False
+    for line in lines:
+        markers = list(VIDEO_TIMESTAMP.finditer(line))
+        if not markers or re.search(r"[^\W\d_]", line[:markers[0].start()]):
+            return False
+        for start, end in zip(markers, [m.start() for m in markers[1:]] + [len(line)]):
+            label = line[start.end():end].strip()
+            if (len(label.split()) > 4 or len(label) > 35
+                    or re.search(r"[!?！？。]|判定|技能|失误|ミス|強すぎ|\b(?:because|should|missed|unfair)\b", label, re.I)):
+                return False
+    return True
+
+
 def filter_relevant_posts(game, posts):
     """Keep game-specific evidence; a broad search query alone is not proof of relevance."""
     config = GAMES.get(game, {})
@@ -73,6 +95,9 @@ def filter_relevant_posts(game, posts):
     relevant, excluded = [], []
     seen = set()
     for post in posts:
+        if youtube_timestamp_index(post):
+            excluded.append(post)
+            continue
         cleaned = re.sub(r"https?://\S+|@\S+", " ", post["text"].casefold())
         words = re.findall(r"[^\W\d_]+", cleaned)
         signature = " ".join(words)
@@ -734,6 +759,8 @@ def annotate_event(event):
                                       and selection_group(event) == "Recommended")
     event["tier"] = (3 if event["hot_post_qualified"] else 2 if stage == "Rising in sample" else 1) if strong else 0
     event["heat_label"] = ("", "Repeated discussion", "Rising in sample", "Hot in captured sample")[event["tier"]]
+    if event["event_type"] == "esports":
+        event["material_availability"] = "broadcast_clearance"
     event["material_score"] = {"in_game_capture": 2, "official_assets": 1}.get(event["material_availability"], 0)
     if event["event_type"] in {"esports", "fanwork"}:
         event["material_score"] = 0
@@ -762,7 +789,7 @@ def analyze(posts, timings=None):
         body = re.sub(r"https?://\S+|#[\w-]+", "", post["text"]).strip().casefold()
         return bool(body) and body != title
 
-    full_window = [post for post in posts if carries_player_text(post)]
+    full_window = [post for post in posts if carries_player_text(post) and not youtube_timestamp_index(post)]
     if not full_window:
         return []
     posts = full_window
