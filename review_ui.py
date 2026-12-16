@@ -181,8 +181,16 @@ def render_topic_review(event, trend, formatter=None):
         if event.get("content_label"):
             st.caption(t(event["content_label"]))
         st.caption(t("Evidence breadth · {posts} posts · {authors} identified authors · {platforms} platforms · {languages} languages",
-                     posts=len(event.get("evidence", [])), authors=event.get("distinct_authors", 0),
+                     posts=event.get("member_count", len(event.get("evidence", []))), authors=event.get("distinct_authors", 0),
                      platforms=event.get("platform_count", 0), languages=event.get("language_count", 0)))
+        if event.get("span"):
+            st.caption(t("Showing {n} excerpts · {start} to {end}", n=len(event["evidence"]), start=event["span"][0], end=event["span"][1]))
+        if event.get("percentile_note"):
+            platform, percentile, size = event["percentile_note"]
+            st.caption(t("{platform} · peak interaction percentile {value} ({n} measured posts)", platform=platform, value=percentile, n=size))
+        for topic in event.get("subtopics_zh" if st.session_state.get("interface-language", "zh") == "zh" else "subtopics", []):
+            if topic != text(event, "title"):
+                st.write("• " + topic)
         if event.get("distinct_authors", 0) < len(event.get("evidence", [])):
             st.caption(t("Author counts include only accounts exposed by the source; missing identities are not counted as separate people."))
         if event.get("source_type") == "official":

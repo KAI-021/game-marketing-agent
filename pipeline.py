@@ -12,6 +12,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+from event_families import balanced_sample, combine, merge_reviewed
+
 import requests
 from dotenv import load_dotenv
 
@@ -35,8 +37,7 @@ FANWORK_HASHTAGS = {
     "二次創作", "二次创作", "ファンアート", "イラスト", "絵描きさんと繋がりたい",
 }
 MIN_HOT_POST_ENGAGEMENT = 50
-MAX_ANALYSIS_POSTS = 240
-YOUTUBE_BACKFILL_DAYS = 14
+YOUTUBE_BACKFILL_DAYS = 30
 YOUTUBE_COMMENT_PAGES = 3
 LANGUAGE_IDENTIFIER = None
 HASHTAG_PATTERN = re.compile(r"(?<![\w/])#([\w-]{1,64})", re.UNICODE)
@@ -485,35 +486,6 @@ def evidence(game, *, max_age_hours=None, since=None):
             sum(value <= score for value in source_scores) / len(source_scores)
             if score is not None and source_scores else None)
         post["engagement_sample_size"] = len(source_scores)
-    if len(rows) > MAX_ANALYSIS_POSTS:
-        def language_group(post):
-            language = post.get("lang", "und").split(",", 1)[0].strip().casefold()
-            if language in {"zh", "zh-cn", "zh-tw", "zh-hans", "zh-hant"}:
-                return "zh"
-            if language.startswith("en"):
-                return "en"
-            return "other"
-
-        selected = rows[:96]
-        selected_ids = {post["id"] for post in selected}
-        popular = sorted((post for post in rows if engagement_score(post) is not None),
-                         key=engagement_score, reverse=True)
-        for post in popular:
-            if len(selected) >= MAX_ANALYSIS_POSTS - 24:
-                break
-            if post["id"] not in selected_ids:
-                selected.append(post)
-                selected_ids.add(post["id"])
-        for group in ("zh", "en"):
-            reserve = [post for post in rows[96:]
-                       if language_group(post) == group and post["id"] not in selected_ids]
-            for post in reserve[:min(24, MAX_ANALYSIS_POSTS - len(selected))]:
-                selected.append(post)
-                selected_ids.add(post["id"])
-        if len(selected) < MAX_ANALYSIS_POSTS:
-            selected.extend([post for post in rows if post["id"] not in selected_ids]
-                             [:MAX_ANALYSIS_POSTS - len(selected)])
-        rows = sorted(selected, key=lambda post: (post["published"], post["id"]), reverse=True)
     for post in rows:
         post["hashtags"] = post_hashtags(post)
     return rows
@@ -634,6 +606,8 @@ def topic_response(instructions, data):
 
 
 def analyze(posts):
+    full_window = posts
+    posts = balanced_sample(posts)
     metrics_by_source = {}
     for post in posts:
         score = engagement_score(post)
@@ -898,7 +872,21 @@ def analyze(posts):
         len(event["evidence"]), event["max_observed_interactions"]), reverse=True)
     selected, reserves, used = [], [], []
     type_counts = {}
-    for event in events:
+    families = combine(events, full_window)
+    if len(families) > 1:
+        descriptors = [{"id": i, "title": e["title"], "summary": e["angle"],
+                        "terms": e["topic_terms"], "dates": e["span"],
+                        "excerpts": [p["quote"][:160] for p in e["evidence"][:2]]}
+                       for i, e in enumerate(families)]
+        try:
+            verdict = chat("Identify duplicate editorial events across languages. Return JSON "
+                           "{\"groups\":[[0,1]]} with disjoint candidate IDs for the same named "
+                           "event or tournament edition only. Distinct subtopics may share a parent. "
+                           "A shared character, year or generic theme alone is insufficient.", descriptors)
+        except ValueError:
+            verdict = {}
+        families = merge_reviewed(families, verdict.get("groups", []))
+    for event in families:
         ids = {post["id"] for post in event["evidence"]}
         if any(len(ids & prior) / len(ids | prior) >= .5 for prior in used):
             continue
@@ -930,7 +918,7 @@ def trend_windows(event, history, at=None):
     cutoff = at - timedelta(days=2)
     boundary = at - timedelta(days=1)
     unique = {(post["source"], post.get("post_id", post["id"])): post
-              for post in event["evidence"] if post.get("origin") == "automatic" and post.get("published")}
+              for post in event.get("member_times", event["evidence"]) if post.get("origin") == "automatic" and post.get("published")}
     posts = list(unique.values())
     recent = sum(boundary <= utc(p["published"]) <= at for p in posts)
     prior = sum(cutoff <= utc(p["published"]) < boundary for p in posts)

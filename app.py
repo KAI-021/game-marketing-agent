@@ -26,7 +26,7 @@ from workflow import shot_brief, step
 
 st.set_page_config(page_title="Game Marketing Agents", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
-HOT_TOPIC_REVISION = "distinct-subjects-v6"
+HOT_TOPIC_REVISION = "full-window-v7"
 
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}
@@ -121,7 +121,7 @@ if node == "trends":
             if rare:
                 langs[t("Other or undetermined")] += rare
         st.caption(t("Language distribution by source · {distribution}", distribution=" · ".join(
-            f"{source}: " + ", ".join(f"{count} {lang}" for lang, count in sorted(langs.items()))
+            f"{source}: " + ", ".join(f"{count} {t(lang)}" for lang, count in sorted(langs.items()))
             for source, langs in sorted(source_languages.items()))))
     with st.container(key="trend-metrics"):
         metrics = st.columns(3)
@@ -131,9 +131,7 @@ if node == "trends":
     if coverage["total"]:
         first, last = (p.utc(coverage[key]).astimezone(p.BEIJING).strftime("%Y-%m-%d %H:%M")
                        for key in ("earliest", "latest"))
-        st.caption(t("Captured posts span {first} to {last} (Beijing time). Analysis uses {shown} "
-                     "of {total} captured posts, up to the most recent 60.",
-                     first=first, last=last, shown=len(posts), total=coverage["total"]))
+        st.caption(t("Full window · {first} to {last} · {total} posts", first=first, last=last, total=len(posts)))
     else:
         st.caption(t("No captured posts fall within this window."))
     with st.expander(t("Collection status and timestamps"), expanded=bool(result or state.get("youtube_probe"))):
@@ -190,10 +188,11 @@ if node == "trends":
                          column_config={**labels_for("id", "source", "lang", "published", "text", "instance"),
                                         **labels_for("likes", "reposts", "replies"),
                                         "url": st.column_config.LinkColumn(t("Original post"))})
-            groups = p.baseline(analysis_posts)
-            st.write(t("The rules baseline produced {total} groups and merged {merged} groups.",
-                       total=len(groups), merged=sum(len(group) > 1 for group in groups)))
-            st.json([group for group in groups if len(group) > 1])
+            if st.checkbox(t("Compare near-duplicate texts")):
+                groups = p.baseline(analysis_posts)
+                st.write(t("The rules baseline produced {total} groups and merged {merged} groups.",
+                           total=len(groups), merged=sum(len(group) > 1 for group in groups)))
+                st.json([group for group in groups if len(group) > 1])
         if not analysis_posts:
             st.warning(t("No posts passed the game-relevance filter. Check aliases or source queries before analyzing."))
         if analysis_posts and st.button(t("Analyze and suggest topics"), type="primary", icon=":material/auto_awesome:", key=f"analyze-{game}"):
@@ -214,9 +213,11 @@ if node == "trends":
     if events:
         with st.expander(t("How candidates are ordered")):
             st.caption(t("Candidate ordering rubric"))
+            if events[0].get("group_audit"):
+                st.caption(t("Grouping audit · {before} candidates, {after} event families, {pairs}/{total} pairs grouped together", **events[0]["group_audit"]))
         options = {
             t("{title} · {count} posts · {heat} · {type}",
-              title=localized_event_title(candidate), count=len(candidate.get("evidence", [])),
+              title=localized_event_title(candidate), count=candidate.get("member_count", len(candidate.get("evidence", []))),
               heat=t(candidate.get("heat_label", "Early lead")),
               type=t(candidate.get("event_type", "other"))): i
             for i, candidate in enumerate(events)

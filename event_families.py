@@ -1,0 +1,197 @@
+"""Full-window event families and balanced samples for editorial review."""
+import re
+from collections import Counter, defaultdict
+from urllib.parse import parse_qs, urlparse
+
+# Language-independent parent concepts. Keep editions in separate calendar years.
+FAMILIES = {
+    "Christmas": r"christmas|xmas|圣诞|聖誕|クリスマス",
+    "IJL": r"\bijl\b|identity v japan league|第五人格日本プロリーグ",
+    "First Kitchen": r"first\s*kitchen|ファーストキッチン",
+}
+
+
+def video(post):
+    return parse_qs(urlparse(post.get("url", "")).query).get("v", [""])[0]
+
+
+def family(post):
+    text = post.get("text", "") + " " + (post.get("video_title") or "")
+    for name, pattern in FAMILIES.items():
+        if re.search(pattern, text, re.I):
+            return (name, post["published"][:4], post.get("game"))
+    return None
+
+
+def balanced_sample(posts, limit=192):
+    """Round robin by platform and language, then video. Keep full membership separately."""
+    buckets = defaultdict(lambda: defaultdict(list))
+    for post in posts:
+        key = (post["source"], post["lang"].split(",")[0])
+        buckets[key][video(post)].append(post)
+    queues = {}
+    for key, videos in buckets.items():
+        ranked = [sorted(rows, key=lambda p: (p.get("engagement_percentile") or 0, p["published"]), reverse=True)
+                  for rows in videos.values()]
+        queues[key] = [rows[i] for i in range(max(map(len, ranked))) for rows in ranked
+                       if i < len(rows) and (not video(rows[i]) or i < 12)]
+    result = []
+    sources = Counter()
+    video_counts = Counter()
+    for i in range(max(map(len, queues.values()), default=0)):
+        for (source, _), rows in queues.items():
+            if i < len(rows) and sources[source] < 80:
+                ident = video(rows[i])
+                if ident and video_counts[ident] >= 12:
+                    continue
+                video_counts[ident] += 1
+                result.append(rows[i])
+                sources[source] += 1
+                if len(result) == limit:
+                    return result
+    return result
+
+
+# Canonical terms improve cross-language lexical matching on named subjects.
+ALIASES = {
+    "furina": ("芙宁娜", "芙寧娜", "フリーナ"),
+    "neuvillette": ("那维莱特", "那維萊特", "ヌヴィレット"),
+    "luca balsa": ("卢卡·巴尔萨", "盧卡·巴爾薩", "ルカ・バルサー"),
+    "aesop carl": ("伊索·卡尔", "イソップ・カール"),
+    "public map": ("公共地图", "公共地圖", "公共マップ"),
+    "furniture": ("家具",),
+}
+
+
+def canonical_text(post):
+    text = re.sub(r"https?://\S+|@\S+", " ", post["text"].casefold())
+    for name, aliases in ALIASES.items():
+        for alias in aliases:
+            text = text.replace(alias, " " + name + " ")
+    return text.strip()
+
+
+def membership_index(posts, events):
+    from math import log, sqrt
+    texts = [canonical_text(p) for p in posts]
+    counts = [Counter(text[i:i+3] for i in range(len(text)-2)) for text in texts]
+    frequency = Counter(term for row in counts for term in row)
+    inverted = defaultdict(list)
+    vectors = []
+    for i, row in enumerate(counts):
+        weights = {t: n * (1 + log((1+len(posts))/(1+frequency[t]))) for t,n in row.items()}
+        norm = sqrt(sum(v*v for v in weights.values())) or 1
+        vector = {t: w/norm for t,w in weights.items()}
+        vectors.append(vector)
+        for term, value in vector.items():
+            inverted[term].append((i, value))
+    positions = {p["id"]: i for i, p in enumerate(posts)}
+    result = {}
+    from datetime import date
+    for event in events:
+        for cited in event["evidence"]:
+            ident = cited["id"]
+            if ident in result:
+                continue
+            row = positions[ident]
+            scores = Counter()
+            for term, weight in vectors[row].items():
+                for i, value in inverted[term]:
+                    scores[i] += weight * value
+            day = date.fromisoformat(cited["published"][:10])
+            result[ident] = [posts[i] for i, score in scores.items()
+                             if score >= .58 and len(texts[i]) >= 12
+                             and abs((date.fromisoformat(posts[i]["published"][:10])-day).days) <= 14]
+    return result
+
+
+def combine(events, posts):
+    similar = membership_index(posts, events)
+    families = defaultdict(list)
+    for post in posts:
+        key = family(post)
+        if key:
+            families[key].append(post)
+    grouped = {}
+    for i, event in enumerate(events):
+        citations = event["evidence"]
+        votes = Counter(family(p) for p in citations)
+        key, count = votes.most_common(1)[0]
+        if key is None or count <= len(citations) / 2:
+            key = ("candidate", i)
+            related = {q["id"] for p in citations for q in similar.get(p["id"], [])}
+            for existing, items in grouped.items():
+                if existing[0] == "candidate" and any(
+                        sum(p["id"] in related for p in child["evidence"]) > len(child["evidence"]) / 2
+                        for child in items):
+                    key = existing
+                    break
+        grouped.setdefault(key, []).append(event)
+    total = len(events)
+    audit = {"before": total, "after": len(grouped), "total": total*(total-1)//2,
+             "pairs": sum(len(v)*(len(v)-1)//2 for v in grouped.values())}
+    result = []
+    for key, children in grouped.items():
+        parent = children[0].copy()
+        quotes = {p["id"]: p for e in children for p in e["evidence"]}
+        members = {p["id"]: p for p in families.get(key, [])}
+        members.update({p["id"]: p for ident in quotes for p in similar.get(ident, [])})
+        members.update(quotes)
+        rows = list(members.values())
+        if key in families:
+            parent["title"] = f"{key[1]} {key[0]}"
+            parent["title_zh"] = f"{key[1]} 年" + {"Christmas": "圣诞活动", "IJL": " IJL 赛事", "First Kitchen": " First Kitchen 联动"}[key[0]]
+        parent.update(group_audit=audit, member_count=len(rows), evidence=list(quotes.values())[:4],
+                      subtopics=[e["title"] for e in children], subtopics_zh=[e["title_zh"] for e in children],
+                      distinct_authors=len({(p["source"], p.get("instance"), p["author_id"]) for p in rows if p.get("author_id")}),
+                      platform_count=len({p["source"] for p in rows}),
+                      language_count=len({p["lang"].split(",")[0] for p in rows if not p["lang"].startswith("und")}),
+                      member_times=[{k:p.get(k) for k in ("source","id","post_id","origin","published","lang","instance","author_id")} for p in rows],
+                      span=(min(p["published"] for p in rows)[:10], max(p["published"] for p in rows)[:10]))
+        peak = max((p for p in rows if p.get("engagement_percentile") is not None and
+                    any(p.get(k) for k in ("likes","reposts","replies","quotes"))),
+                   key=lambda p:p["engagement_percentile"], default=None)
+        if peak:
+            parent["percentile_note"] = (peak["source"], round(100*peak["engagement_percentile"]), peak["engagement_sample_size"])
+        result.append(parent)
+    return result
+
+
+def merge_reviewed(families, groups):
+    """Retain original memberships and count each post once after editorial grouping."""
+    seen = set()
+    parents = {}
+    for group in groups if isinstance(groups, list) else []:
+        if not isinstance(group, list) or not all(type(i) is int and 0 <= i < len(families) for i in group):
+            continue
+        ids = sorted(set(group))
+        if len(ids) < 2 or seen.intersection(ids):
+            continue
+        seen.update(ids)
+        parents[ids[0]] = ids
+    output = []
+    for i, parent in enumerate(families):
+        if i in seen and i not in parents:
+            continue
+        children = [families[j] for j in parents.get(i, [i])]
+        if len(children) > 1:
+            members = {p["id"]: p for c in children for p in c["member_times"]}
+            rows = list(members.values())
+            quotes = {p["id"]:p for c in children for p in c["evidence"]}
+            parent.update(member_times=rows, member_count=len(rows), evidence=list(quotes.values())[:4],
+                          span=(min(c["span"][0] for c in children), max(c["span"][1] for c in children)),
+                          distinct_authors=len({(p["source"],p.get("instance"),p["author_id"]) for p in rows if p.get("author_id")}),
+                          platform_count=len({p["source"] for p in rows}),
+                          language_count=len({p["lang"].split(",")[0] for p in rows if p.get("lang") and not p["lang"].startswith("und")}))
+            for field in ("subtopics", "subtopics_zh"):
+                parent[field] = list(dict.fromkeys(x for c in children for x in c[field]))
+            peaks = [c["percentile_note"] for c in children if c.get("percentile_note")]
+            if peaks:
+                parent["percentile_note"] = max(peaks, key=lambda v:v[1])
+        output.append(parent)
+    if output:
+        audit = output[0]["group_audit"]
+        audit["after"] = len(output)
+        audit["pairs"] = sum(len(e["subtopics"])*(len(e["subtopics"])-1)//2 for e in output)
+    return output
+
