@@ -124,7 +124,9 @@ if node == "trends":
         saved = precompute.cached(cache_key)
         snapshot = p.ROOT / "prepared" / (game + ".json")
         if saved is None and age == "1 month" and snapshot.exists():
-            saved = json.loads(snapshot.read_text(encoding="utf8"))
+            prepared = json.loads(snapshot.read_text(encoding="utf8"))
+            if prepared.get("revision") == HOT_TOPIC_REVISION:
+                saved = prepared
         state.update(analysis_signature=cache_key, events=(saved or {}).get("events", []),
                      analysis_time=(saved or {}).get("time"), phase_times=(saved or {}).get("timings", {}),
                      event_window=age, event_revision=HOT_TOPIC_REVISION)
@@ -243,43 +245,17 @@ if node == "trends":
         st.info(t("Collect or import discussion to analyze topics."))
     events = (state.get("events", []) if state.get("event_window") == age and
               state.get("event_revision") == HOT_TOPIC_REVISION else [])
-    if (events and state.get("event_window") == age and state.get("event_revision") == HOT_TOPIC_REVISION
-            and not any(event.get("hot_post_qualified") for event in events)):
-        st.info(t("No promotional hot-topic candidates met the in-sample engagement threshold. Check source posts and interaction coverage, or collect again later."))
-    with st.expander(t("Processing times")):
-        for phase, seconds in (timings | state.get("phase_times", {})).items():
-            st.write(f"{t(phase)} · {seconds:.2f} s")
     if events:
-        with st.expander(t("How candidates are ordered")):
-            st.caption(t("Candidate ordering rubric"))
-            if events[0].get("group_audit"):
-                st.caption(t("Grouping audit · {before} candidates, {after} event families, {pairs}/{total} pairs grouped together", **events[0]["group_audit"]))
-        options = {
-            t("{title} · {count} posts · {heat} · {type}",
-              title=localized_event_title(candidate), count=candidate.get("member_count", len(candidate.get("evidence", []))),
-              heat=t(candidate.get("heat_label", "Early lead")),
-              type=t(candidate.get("event_type", "other"))): i
-            for i, candidate in enumerate(events)
-        }
-        st.caption(t("If none of these topics fits, you can create a manual topic below."))
-        main = [label for label,i in options.items() if events[i].get("tier", 1) > 0]
-        weak = [label for label,i in options.items() if events[i].get("tier", 1) == 0]
-        if events[0].get("distribution"):
-            st.caption(t("{events} event families · {singles} singletons · median {median} posts · {cross} across platforms", **events[0]["distribution"]))
-        active_key = f"active-topic-{game}"
-        if main:
-            label = st.selectbox(t("Topic candidate"), main, key=f"candidate-{game}",
-                                 on_change=lambda: state.update({active_key: st.session_state[f"candidate-{game}"]}))
-            if state.get(active_key) not in options:
-                state[active_key] = label
-        if weak:
-            with st.expander(t("Weak signals ({n})", n=len(weak)), expanded=not main):
-                for entry in weak:
-                    if st.button(entry, key=f"weak-{game}-{options[entry]}"):
-                        state[active_key] = entry
-                if main and state.get(active_key) in weak and st.button(t("Return to recommendation")):
-                    state[active_key] = label
-        selected = options.get(state.get(active_key), options[(main or weak)[0]])
+        def candidate_label(i):
+            item = events[i]
+            return t("{title} · {count} posts · {heat} · {type}",
+                     title=localized_event_title(item), count=item.get("member_count", len(item["evidence"])),
+                     heat=t(item.get("selection_group", "Manual candidate")), type=t(item.get("event_type", "other")))
+        labels = [candidate_label(i) for i in range(len(events))]
+        duplicate_counts = Counter(labels)
+        labels = [f"{label} ({i+1})" if duplicate_counts[label] > 1 else label for i, label in enumerate(labels)]
+        choice = st.selectbox(t("Topic candidate"), labels, key=f"candidate-{game}-{cache_key}")
+        selected = labels.index(choice)
         event = events[selected]
         kind = {"event": "Possible shared event", "topic": "Discussion theme", "single": "Single-post lead"}.get(
             event.get("kind"), "Manual candidate")
@@ -311,6 +287,20 @@ if node == "trends":
                 remaining = [item for i, item in enumerate(events) if i != selected]
                 state["events"] = remaining
                 st.rerun()
+    with st.expander(t("Processing times")):
+        for phase, seconds in (timings | state.get("phase_times", {})).items():
+            st.write(f"{t(phase)} · {seconds:.2f} s")
+    if events:
+        with st.expander(t("How candidates are ordered")):
+            st.caption(t("Topics with at least three supporting posts and two identified accounts come first. Production material, independent authors, recent growth and engagement guide their order. Remaining slots show weak signals and community insights."))
+            if events[0].get("group_audit"):
+                st.caption(t("Grouping audit · {before} candidates, {after} event families, {pairs}/{total} pairs grouped together", **events[0]["group_audit"]))
+            automatic = [item for item in events if "distribution" in item]
+            if automatic:
+                counts = Counter(item["selection_group"] for item in automatic)
+                st.caption(t("Showing {shown} of {total} candidates: {main} recommended, {weak} weak signals, {insight} community insights.",
+                             shown=len(automatic), total=automatic[0]["distribution"]["events"], main=counts["Recommended"],
+                             weak=counts["Weak signal"], insight=counts["Community insight"]))
     if posts:
         with st.expander(t("Create a manual candidate"), expanded=False):
             st.caption(t("If you are not satisfied with the recommended topics, choose the posts that support your own topic."))

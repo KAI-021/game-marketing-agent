@@ -6,7 +6,7 @@ from time import perf_counter
 
 import pipeline as p
 
-REVISION = "campaign-quality-v9"
+REVISION = "editorial-selection-v10"
 
 
 def signature(game, window, posts):
@@ -30,7 +30,7 @@ def prepare(key, posts):
         return result
     timings = {}
     events = p.analyze(posts, timings)
-    result = {"events":events,"time":p.now().isoformat(),"timings":timings}
+    result = {"revision":REVISION,"events":events,"time":p.now().isoformat(),"timings":timings}
     with closing(p.db()) as conn, conn:
         conn.execute("INSERT OR REPLACE INTO topic_cache VALUES (?,?)", (key,json.dumps(result)))
     return result

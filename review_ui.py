@@ -183,6 +183,11 @@ def render_topic_review(event, trend, formatter=None):
         st.caption(t("Evidence breadth · {posts} posts · {authors} identified authors · {platforms} platforms · {languages} languages",
                      posts=event.get("member_count", len(event.get("evidence", []))), authors=event.get("distinct_authors", 0),
                      platforms=event.get("platform_count", 0), languages=event.get("language_count", 0)))
+        if "context_ids" in event:
+            st.caption(t("Body evidence: {direct} posts. Additional comments linked only by video title: {context}.",
+                         direct=event["member_count"], context=len(event["context_ids"])))
+        if event.get("selection_group") == "Community insight":
+            st.info(t("Use fan discussion for audience insight. Use cleared material for the video."))
         if "material_score" in event:
             st.caption(t("Production feasibility {score}/2", score=event["material_score"]))
         if event.get("daily"):

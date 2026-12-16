@@ -27,8 +27,8 @@ def canonical_names(game, text):
     return text
 
 
-def family(post):
-    text = post.get("text", "") + " " + (post.get("video_title") or "")
+def family(post, field="text"):
+    text = post.get(field) or ""
     game = post.get("game")
     text = canonical_names(game, text).casefold()
     for rule in GAME_RULES.get(game, {}).get("campaign_rules", []):
@@ -91,7 +91,8 @@ ALIASES = {
 
 
 def canonical_text(post):
-    text = re.sub(r"https?://\S+|@\S+", " ", post["text"].casefold())
+    text = canonical_names(post.get("game"), post["text"]).casefold()
+    text = re.sub(r"https?://\S+|@\S+", " ", text)
     for name, aliases in ALIASES.items():
         for alias in aliases:
             text = text.replace(alias, " " + name + " ")
@@ -135,8 +136,12 @@ def membership_index(posts, events):
 def combine(events, posts):
     similar = membership_index(posts, events)
     families = defaultdict(list)
+    contexts = defaultdict(set)
     for post in posts:
         key = family(post)
+        title_key = family(post, "video_title")
+        if title_key and key != title_key:
+            contexts[title_key].add(post["id"])
         if key:
             families[key].append(post)
     grouped = {}
@@ -144,11 +149,6 @@ def combine(events, posts):
         citations = event["evidence"]
         votes = Counter(family(p) for p in citations)
         key, count = votes.most_common(1)[0]
-        if key is None:
-            title_key = family({**citations[0], "video_title": "", "text": event.get("title", "") + " " + event.get("title_zh", "")})
-            if title_key and title_key[0] in (set(GAME_RULES.get(citations[0].get("game"), {}).get("event_aliases", {})) | {r["name"] for r in GAME_RULES.get(citations[0].get("game"), {}).get("campaign_rules", [])}):
-                key, count = title_key, len(citations)
-                families.setdefault(key, [])
         if key is None or count <= len(citations) / 2:
             key = ("candidate", i)
             related = {q["id"] for p in citations for q in similar.get(p["id"], [])}
@@ -169,6 +169,7 @@ def combine(events, posts):
         members = {p["id"]: p for p in families.get(key, [])}
         members.update({p["id"]: p for ident in quotes for p in similar.get(ident, [])})
         members.update(quotes)
+        parent["context_ids"] = sorted(contexts.get(key, set()) - members.keys())
         rows = list(members.values())
         if key in families:
             parent["title"] = f"{key[1]} {key[0]}"
@@ -211,6 +212,7 @@ def merge_reviewed(families, groups):
         children = [families[j] for j in parents.get(i, [i])]
         if len(children) > 1:
             members = {p["id"]: p for c in children for p in c["member_times"]}
+            parent["context_ids"] = sorted({ident for child in children for ident in child.get("context_ids", [])} - members.keys())
             rows = list(members.values())
             quotes = {p["id"]:p for c in children for p in c["evidence"]}
             parent.update(member_times=rows, member_count=len(rows), evidence=list(quotes.values())[:4],

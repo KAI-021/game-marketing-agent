@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from event_families import balanced_sample, combine, merge_reviewed
+from event_families import balanced_sample, combine, family, merge_reviewed
 
 import requests
 from dotenv import load_dotenv
@@ -937,6 +937,36 @@ def analyze(posts, timings=None):
         except ValueError:
             verdict = {}
         families = merge_reviewed(families, verdict.get("groups", []))
+    if len(families) < 8:
+        # Fill from distinct, substantive original leads outside existing memberships.
+        used_ids = {row["id"] for event in families for row in event["member_times"]}
+        used_terms = {str(term).casefold() for event in families for term in event.get("topic_terms", [])}
+        ranked_posts = sorted(full_window, key=lambda post: (
+            (post.get("lang") or "").startswith("zh"), post.get("engagement_percentile") or 0,
+            post["published"]), reverse=True)
+        for post in ranked_posts:
+            if len(families) >= 8:
+                break
+            if post["id"] in used_ids or family(post) or len(post["text"].strip()) < 24:
+                continue
+            tags = {tag.casefold() for tag in post_hashtags(post)}
+            tags -= GENERIC_HASHTAGS | {tag.casefold() for tag in GAMES[post["game"]]["tags"]}
+            if not tags or tags & (used_terms | FANWORK_HASHTAGS):
+                continue
+            term = sorted(tags, key=lambda tag: (-len(tag), tag))[0]
+            title = f"#{term}"
+            quote = post["text"].strip()[:160]
+            post_evidence = dict(post, quote=quote)
+            lead = dict(title=title, title_zh=title, kind="single", demand=quote, sentiment="Unverified",
+                        angle=title, topic_terms=[term], request_type="none", source_type="unknown",
+                        event_type="other", material_availability="unknown", attribution="unclear",
+                        hot_post_qualified=False, fanwork_dominated=False, member_times=[post],
+                        member_count=1, context_ids=[], evidence=[post_evidence],
+                        distinct_authors=int(bool(post.get("author_id"))), platform_count=1,
+                        language_count=int(bool(post.get("lang")) and post["lang"] != "und"),
+                        span=[post["published"][:10]] * 2)
+            families.append(lead)
+            used_terms.update(tags)
     from statistics import median
     sizes = [e["member_count"] for e in families]
     digest = dict(events=len(sizes), singles=sizes.count(1), median=median(sizes) if sizes else 0,
@@ -944,10 +974,18 @@ def analyze(posts, timings=None):
     for event in families:
         event["distribution"] = digest
         annotate_event(event)
-    families = [e for e in families if e["event_type"] != "fanwork" and not e.get("fanwork_dominated")]
-    shortlist = sorted(families, key=lambda e: (e["tier"], e["material_score"],
-                       e["distinct_authors"], e["member_count"],
-                       e["percentile_note"][1] if e.get("percentile_note") else 0), reverse=True)[:8]
+    for event in families:
+        if event["event_type"] == "fanwork" or event.get("fanwork_dominated"):
+            event["selection_group"] = "Community insight"
+        elif event["tier"] == 0:
+            event["selection_group"] = "Weak signal"
+        else:
+            event["selection_group"] = "Recommended"
+    priority = {"Recommended": 2, "Weak signal": 1, "Community insight": 0}
+    shortlist = sorted(families, key=lambda e: (
+        priority[e["selection_group"]], e["material_score"] > 0, e["distinct_authors"],
+        e["daily_stage"] == "Rising in sample", e["member_count"], e["tier"],
+        e["percentile_note"][1] if e.get("percentile_note") else 0), reverse=True)[:8]
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
     if needs_edit:
@@ -956,7 +994,7 @@ def analyze(posts, timings=None):
                          "and unverified localized names by describing the game action. Preserve team abbreviations. "
                          "Return a JSON object mapping each supplied id to its rewritten headline, without kana.",
                          {i: item["title_zh"] for i, item in needs_edit.items()})
-        except OutputTruncated:
+        except ValueError:
             edits = {}
         for i, item in needs_edit.items():
             title = edits.get(i)

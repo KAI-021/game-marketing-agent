@@ -66,7 +66,7 @@
   "Player request": "玩家诉求",
   "Possible player preference": "推测的玩家关注点",
   "Discussion focus": "样本讨论焦点",
-  "Candidate ordering rubric": "同人创作从营销候选中剔除。其余事件先按证据分层，层内依次比较素材可得性、可识别账号数、事件帖数和平台内互动百分位。",
+  "Topics with at least three supporting posts and two identified accounts come first. Production material, independent authors, recent growth and engagement guide their order. Remaining slots show weak signals and community insights.": "优先展示至少有 3 条正文证据、2 个可识别账号的选题，再比较可用素材、独立作者数、近期增长和互动。空余位置依次展示弱信号和社区洞察。",
   "Hot discussion": "讨论较集中",
   "Early lead": "早期线索",
   "Official announcement": "官方公告/宣传",
@@ -390,5 +390,10 @@
   "Vector matching and grouping": "向量匹配与事件归并",
   "Review and ranking": "复核、排序与标题整理",
   "Read latest snapshot": "读取最新分析",
-  "Source page (100 posts)": "原帖页码（每页 100 条）"
+  "Source page (100 posts)": "原帖页码（每页 100 条）",
+  "Recommended": "推荐选题",
+  "Community insight": "社区洞察",
+  "Showing {shown} of {total} candidates: {main} recommended, {weak} weak signals, {insight} community insights.": "共 {total} 个候选，展示 {shown} 个选题，其中推荐 {main} 个、弱信号 {weak} 个、社区洞察 {insight} 个。",
+  "Body evidence: {direct} posts. Additional comments linked only by video title: {context}.": "正文证据 {direct} 条，另有 {context} 条评论仅通过视频标题关联。",
+  "Use fan discussion for audience insight. Use cleared material for the video.": "本题可用于了解玩家兴趣。制作视频时请使用已获授权的素材。"
 }
