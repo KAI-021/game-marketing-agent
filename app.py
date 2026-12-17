@@ -183,13 +183,13 @@ if node == "trends":
                     family = item.get("recommendation_family") if group == "Recommended" else None
                     with st.container(border=True):
                         if family:
-                            st.caption(t("Version {version} family", version=family))
+                            st.caption(t("Event family · {name}", name=family.split(":", 1)[-1])
+                                       if family.startswith("identityv:") else t("Version {version} family", version=family))
                         if item.get("selection_group") in {"Observation", "Community insight"}:
                             st.caption(t("Early lead · verify evidence before production"))
                         if item.get("subtopic_of"):
                             st.caption(t("Part of {title}", title=item["subtopic_of"]))
-                        label = (t("Version {version} family", version=family) if family
-                                 else localized_event_title(item))
+                        label = localized_event_title(item)
                         if group == "Recommended":
                             label = f"{position}. {label}"
                         if st.button(label, key=f"topic-card-{game}-{i}",

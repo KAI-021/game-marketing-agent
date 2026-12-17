@@ -285,7 +285,7 @@ def render_topic_review(event, trend, formatter=None):
                     maximum = max(1, *(abs(value) for value in ranking.values()))
                     for name, value in ranking.items():
                         st.progress(abs(value) / maximum, text=f"{t(name)} · {value:+d}")
-                st.caption(t("Evidence {evidence}/8 · heat {heat}/3 · growth {growth}/2 · material {material}/2 · type {type}/2 · event anchor {anchor}/4", **parts))
+            st.caption(t("Evidence {evidence}/24 · platforms {platforms}/6 · heat {heat}/3 · growth {growth}/2 · material {material}/2 · type {type}/2 · event anchor {anchor}/2", **parts))
         if event.get("daily"):
             st.caption(t("Daily discussion in the sample") + " · " + t(event["daily_stage"]))
             import altair as alt

@@ -425,6 +425,8 @@
   "Unidentified language includes short text, emoji-only posts and uncertain language detection. Percentages use all captured posts in the selected window.": "未识别包括文字太短、全是表情或语种判断置信度较低的帖子。语种占比以当前时段的全部采样帖为分母。",
   "Insufficient evidence": "证据不足",
   "Score breakdown": "评分明细",
+  "Event family · {name}": "事件家族 · {name}",
+  "Evidence {evidence}/24 · platforms {platforms}/6 · heat {heat}/3 · growth {growth}/2 · material {material}/2 · type {type}/2 · event anchor {anchor}/2": "证据规模 {evidence}/24 · 跨平台 {platforms}/6 · 热度 {heat}/3 · 增长 {growth}/2 · 素材 {material}/2 · 类型 {type}/2 · 事件锚点 {anchor}/2",
   "Supporting excerpts {numbers}": "依据原帖摘录 {numbers}",
   "Evidence {evidence}/8 · heat {heat}/3 · growth {growth}/2 · material {material}/2 · type {type}/2 · event anchor {anchor}/4": "证据规模 {evidence}/8 · 热度 {heat}/3 · 增长 {growth}/2 · 素材 {material}/2 · 类型 {type}/2 · 事件锚点 {anchor}/4",
   "Trend date": "发布日期",

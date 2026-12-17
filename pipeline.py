@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import math
 import time
 from calendar import monthrange
 from collections import Counter
@@ -840,14 +841,10 @@ def annotate_event(event):
     event["material_score"] = {"in_game_capture": 2, "official_assets": 1}.get(event["material_availability"], 0)
     if event["event_type"] in {"esports", "fanwork"}:
         event["material_score"] = 0
-    title_text = " ".join(str(event.get(field, "")) for field in ("title", "title_zh", "angle", "angle_zh"))
-    anchor_priority = 0
-    if re.search(r"分歧点|分歧者|分歧點|分岐点|point of divergence", title_text, re.I):
-        anchor_priority = 4
-    elif event.get("event_type") in {"official_update", "collaboration"}:
-        anchor_priority = 2
+    anchor_priority = 2 if event.get("event_type") in {"official_update", "collaboration"} else 0
     event["score_breakdown"] = {
-        "evidence": min(8, max(0, event["member_count"]).bit_length()),
+        "evidence": min(24, round(3 * math.log2(1 + max(0, event["member_count"])))),
+        "platforms": min(3, max(0, event.get("platform_count", 0) - 1)) * 2,
         "heat": 3 if event["hot_post_qualified"] else int(strong),
         "growth": 2 if event["daily_stage"] == "Rising in sample" else 0,
         "material": event["material_score"],
@@ -952,7 +949,7 @@ def distinct_editorial_topics(ranked, limit=8):
 
 
 EDITORIAL_WEIGHTS = {
-    "genshin": {"viewer_value": 2, "language": 1, "risk": 4},
+    "genshin": {"viewer_value": 1, "language": 1, "risk": 4},
     "identityv": {"viewer_value": 1, "language": 1, "risk": 4},
 }
 VIEWER_VALUE = {"decision": 4, "story": 4, "gameplay": 4, "collaboration": 3,
@@ -963,6 +960,11 @@ VERSION_NUMBER = re.compile(r"(?<![\d.])([1-9]\d?\.\d{1,2})(?![\d.])")
 def editorial_family(event, game):
     title = event.get("title_zh") or event["title"]
     lane = editorial_lane(event)
+    if game == "identityv":
+        family_text = f"{title} {event.get('subtopic_of', '')} {event.get('title', '')}".casefold()
+        for name, aliases in GAMES[game].get("event_aliases", {}).items():
+            if any(alias.casefold() in family_text for alias in aliases):
+                return f"identityv:{name}"
     # Independent player decisions, activations and gameplay questions can be separate events.
     if lane in {"decision", "collaboration", "gameplay", "balance", "music"}:
         return None
@@ -1018,15 +1020,22 @@ def group_recommendations(events, game):
             event["family_angles"] = []
             families[edition] = event
             output.append(event)
-        elif len(families[edition]["family_angles"]) < 2:
-            families[edition]["family_angles"].append(event)
+        else:
+            parent = families[edition]
+            if parent.get("subtopic_of") and not event.get("subtopic_of"):
+                event["recommendation_family"] = edition
+                event["family_angles"] = [parent, *parent["family_angles"]][:2]
+                output[output.index(parent)] = event
+                families[edition] = event
+            elif len(parent["family_angles"]) < 2:
+                parent["family_angles"].append(event)
     return output
 
 
 def fill_recommendation_slots(shortlist, posts, game, limit=8):
     """Use distinct, cited original discussions when event families leave empty slots."""
     if len(shortlist) >= limit:
-        return shortlist[:limit]
+        return sorted(shortlist, key=lambda event: event.get("recommendation_score", 0), reverse=True)[:limit]
     used_ids = {row["id"] for event in shortlist for row in event.get("evidence", [])}
     used_titles = {re.sub(r"\W+", "", (event.get("title_zh") or event["title"]).casefold())
                    for event in shortlist}
