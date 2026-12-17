@@ -512,5 +512,7 @@
   "Views for {filename} (optional)": "{filename} 的播放量（可选）",
   "Account average views (optional)": "账号平均播放量（可选）",
   "Supplied views versus account average: {views} / {average}. These figures are user supplied and unverified.": "填写的播放量／账号平均播放量：{views}／{average}。这些数字由用户提供，尚未核验。",
-  "Choose the hook": "选择开场钩子"
+  "Choose the hook": "选择开场钩子",
+  "{count} recommended topic slots": "固定展示 {count} 个选题",
+  "Early lead · verify evidence before production": "待观察 · 制作前请核实证据"
 }

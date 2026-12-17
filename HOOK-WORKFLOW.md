@@ -8,6 +8,6 @@ These patterns are editorial hypotheses. [TikTok's general creative guidance](ht
 
 An authorized full video can optionally be analyzed in Hook Analyst. The first three seconds are sampled at four frames per second; speech transcription examines up to six seconds; cuts and sparse frames survey up to 180 seconds for pacing and captions. Frame observations cite timestamps. Views and account-average views may be supplied, but are labelled unverified. A local clip or reference link is never claimed to be a proven hit without those independently checked metrics.
 
-Trend Analyst displays only candidates passing the recommendation threshold in its main list. Insufficient-evidence leads are visible under Data health and do not fill empty recommendation slots. A version family occupies one slot and can expose several editorial angles. The app never lowers evidence thresholds to reach eight.
+Trend Analyst displays eight ranked topic slots. Stronger evidence ranks first; weaker, source-backed leads fill the remaining slots and are marked for verification before production. A version family occupies one slot and can expose several editorial angles. The evidence labels remain visible when a lead is selected.
 
 The production step accepts approved source footage and original editorial graphics, generates AI narration and captions, checks visual matching, and allows a human to review and export a 30–60 second MP4 with a production record. Editorial-only exports are labelled as such in their source credits; they do not imply that game footage was available.

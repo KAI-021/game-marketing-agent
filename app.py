@@ -160,14 +160,14 @@ if node == "trends":
         if events or state.get("analysis_time"):
             sidebar, details = st.columns([1, 2], gap="medium")
             active_key = f"active-topic-{game}-{cache_key}"
-            groups = ("Recommended", "Community insight", "Manual candidate")
+            groups = ("Recommended", "Manual candidate")
             with sidebar:
-                editorial = [i for i, item in enumerate(events) if p.selection_group(item) == "Recommended"]
-                st.caption(t("{count} topics meet the recommendation threshold", count=min(8, len(editorial))))
-                visible_groups = [group for group in groups if group == "Recommended" or any(p.selection_group(item) == group for item in events)]
+                automatic = [i for i, item in enumerate(events) if item.get("method") != "manual"][:8]
+                st.caption(t("{count} recommended topic slots", count=len(automatic)))
+                visible_groups = [group for group in groups if group == "Recommended" or any(item.get("method") == "manual" for item in events)]
                 group = st.radio(t("Topic candidate"), visible_groups, format_func=t, horizontal=True,
                                  key=f"candidate-group-{game}-{cache_key}", label_visibility="collapsed") if len(visible_groups) > 1 else visible_groups[0]
-                indices = [i for i, item in enumerate(events) if p.selection_group(item) == group]
+                indices = automatic if group == "Recommended" else [i for i, item in enumerate(events) if item.get("method") == "manual"]
                 parents = {events[i].get("title_zh") or events[i]["title"]: i for i in indices
                            if not events[i].get("subtopic_of")}
                 if group != "Recommended":
@@ -184,8 +184,8 @@ if node == "trends":
                     with st.container(border=True):
                         if family:
                             st.caption(t("Version {version} family", version=family))
-                        if group == "Observation":
-                            st.caption(t("Early lead · insufficient evidence for recommendation"))
+                        if item.get("selection_group") in {"Observation", "Community insight"}:
+                            st.caption(t("Early lead · verify evidence before production"))
                         if item.get("subtopic_of"):
                             st.caption(t("Part of {title}", title=item["subtopic_of"]))
                         label = (t("Version {version} family", version=family) if family
@@ -297,12 +297,6 @@ if node == "trends":
         if state.get("topic"):
             st.success(t("Approved topic · {title}", title=localized_event_title(state["topic"])))
     with health_tab:
-        observation_events = [item for item in events if p.selection_group(item) == "Observation"]
-        if observation_events:
-            with st.expander(t("Insufficient-evidence leads")):
-                st.caption(t("These leads do not occupy recommendation slots."))
-                for item in observation_events:
-                    st.write(localized_event_title(item))
         with st.container(key="data-health"):
             st.subheader(t("Data health"), anchor=False)
             st.caption(t("Runtime version · {version}", version=HOT_TOPIC_REVISION))

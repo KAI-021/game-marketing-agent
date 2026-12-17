@@ -726,6 +726,8 @@ def music_discussion(event):
 def selection_group(event):
     if event.get("method") == "manual":
         return "Manual candidate"
+    if event.get("slot_filler"):
+        return "Observation"
     if event.get("event_type") == "fanwork" or event.get("fanwork_dominated") or event.get("material_availability") == "player_created":
         return "Community insight"
     if "distinct_discussion_texts" in event and (
@@ -905,10 +907,9 @@ def genshin_backup_topics(families, posts, limit):
                     context_ids=[], evidence=evidence, distinct_authors=len({(r["source"], r.get("instance"), r["author_id"]) for r in rows if r.get("author_id")}),
                     platform_count=len({r["source"] for r in rows}), language_count=len({r["lang"] for r in rows if r.get("lang")}),
                     span=[dates[0], dates[-1]])
-        if selection_group(lead) == "Recommended":
-            yield lead
-            used.update(row["id"] for row in rows)
-            limit -= 1
+        yield lead
+        used.update(row["id"] for row in rows)
+        limit -= 1
 
 
 def editorial_lane(event):
@@ -1020,6 +1021,46 @@ def group_recommendations(events, game):
         elif len(families[edition]["family_angles"]) < 2:
             families[edition]["family_angles"].append(event)
     return output
+
+
+def fill_recommendation_slots(shortlist, posts, game, limit=8):
+    """Use distinct, cited original discussions when event families leave empty slots."""
+    if len(shortlist) >= limit:
+        return shortlist[:limit]
+    used_ids = {row["id"] for event in shortlist for row in event.get("evidence", [])}
+    used_titles = {re.sub(r"\W+", "", (event.get("title_zh") or event["title"]).casefold())
+                   for event in shortlist}
+    candidates = sorted(posts, key=lambda row: (
+        row.get("engagement_percentile") or 0, engagement_score(row) or 0,
+        row.get("published") or ""), reverse=True)
+    for post in candidates:
+        if len(shortlist) >= limit:
+            break
+        body = " ".join((post.get("text") or "").split())
+        title = " ".join((post.get("video_title") or body).split())[:72]
+        signature = re.sub(r"\W+", "", title.casefold())
+        if (post["id"] in used_ids or fanwork_post(post) or len(body) < 30
+                or len(signature) < 12 or signature in used_titles):
+            continue
+        lead = dict(title=title, title_zh=title, kind="single", demand="Unverified",
+                    slot_filler=True,
+                    demand_zh="", sentiment="Unverified", sentiment_zh="",
+                    angle="Review the specific question in the cited player post.",
+                    angle_zh="核对原帖提出的具体问题，作为线索继续观察。", topic_terms=[],
+                    request_type="none", source_type="unknown", event_type="other",
+                    material_availability="unknown", attribution="unclear",
+                    hot_post_qualified=False, fanwork_dominated=False, member_times=[post],
+                    member_count=1, context_ids=[], evidence=[dict(post, quote=body[:200])],
+                    distinct_authors=int(bool(post.get("author_id"))), platform_count=1,
+                    language_count=int(bool(post.get("lang")) and post["lang"] != "und"),
+                    span=[post["published"][:10]] * 2)
+        annotate_event(lead)
+        lead["selection_group"] = "Observation"
+        rank_editorial([lead], game)
+        shortlist.append(lead)
+        used_ids.add(post["id"])
+        used_titles.add(signature)
+    return shortlist
 
 
 def analyze(posts, timings=None):
@@ -1370,81 +1411,8 @@ def analyze(posts, timings=None):
                     child.update(claim_refs={}, angle=child["title"], angle_zh=child["title_zh"])
                     expanded.append(child)
         families.extend(expanded)
-    editorial_count = sum(selection_group(event) == "Recommended" for event in families)
-    if editorial_count < 8:
-        # Fill from distinct, substantive original leads outside existing memberships.
-        genshin = full_window[0]["game"] == "genshin"
-        used_ids = {row["id"] for event in families
-                    for row in event["evidence" if genshin else "member_times"]}
-        used_videos = {video(post) for event in families for post in event["evidence"]}
-        seen_text = set()
-        ranked_posts = sorted(full_window, key=lambda post: (
-            (post.get("lang") or "").startswith("zh"), post.get("engagement_percentile") or 0,
-            post["published"]), reverse=True)
-        eligible = [post for post in ranked_posts if post["id"] not in used_ids and
-                    len(post["text"].strip()) >= 16 and not fanwork_post(post)]
-        candidates = balanced_sample(eligible, limit=192) if genshin else eligible[:80]
-        for offset in range(0, len(candidates), 80):
-            if editorial_count >= 8:
-                break
-            options = candidates[offset:offset + 80]
-            proposals = {}
-            if options:
-                try:
-                    response = chat(
-                        'Return {"topics":[{"id":1,"title":"English headline","title_zh":"简体中文选题","angle":"English angle","angle_zh":"中文切入角度"}]}. '
-                        'Find up to eight distinct substantive game topics grounded in the supplied original posts. '
-                        'Skip jokes, reactions without concrete context, fan works and topics already covered. '
-                        'Use the post body as evidence. Distinct music, build, balance or gameplay discussion may '
-                        'come from the same video or version as a covered topic. '
-                        'Write an actionable editorial headline, never copy a comment or use an emoji.',
-                        {"covered": [{"title": event.get("title_zh", event["title"]), "angle": event.get("angle_zh", event.get("angle"))} for event in families],
-                         "posts": [{"id": post["id"], "text": post["text"][:350],
-                                    "video_title": post.get("video_title")} for post in options]},
-                    )
-                    topics = response.get("topics", []) if isinstance(response, dict) else []
-                    if isinstance(topics, list):
-                        proposals = {item["id"]: item for item in topics if isinstance(item, dict)
-                                     and isinstance(item.get("id"), (str, int))}
-                except ValueError:
-                    pass
-            used_titles = {event.get("title_zh", event["title"]).casefold() for event in families}
-            for post in options:
-                if editorial_count >= 8:
-                    break
-                body = " ".join(post["text"].split())
-                video_id = video(post)
-                if post["id"] in used_ids or len(body) < 16 or body.casefold() in seen_text:
-                    continue
-                if not genshin and video_id and video_id in used_videos:
-                    continue
-                proposal = proposals.get(post["id"], {})
-                title, title_zh, angle, angle_zh = [str(proposal.get(key) or "").strip()
-                                                      for key in ("title", "title_zh", "angle", "angle_zh")]
-                if (not all((title, title_zh, angle, angle_zh)) or title_zh.casefold() in used_titles
-                        or any(name.casefold() in body.casefold() or re.search(r"[\U0001F300-\U0001FAFF~]", name)
-                               for name in (title, title_zh))):
-                    continue
-                quote = post["text"].strip()[:160]
-                post_evidence = dict(post, quote=quote)
-                lead = dict(title=title, title_zh=title_zh, kind="single", demand="Unverified", sentiment="Unverified",
-                            angle=angle, angle_zh=angle_zh, topic_terms=[], request_type="none", source_type="unknown",
-                            event_type="other", material_availability="unknown", attribution="unclear",
-                            hot_post_qualified=False, fanwork_dominated=False, member_times=[post],
-                            member_count=1, context_ids=[], evidence=[post_evidence],
-                            distinct_authors=int(bool(post.get("author_id"))), platform_count=1,
-                            language_count=int(bool(post.get("lang")) and post["lang"] != "und"),
-                            span=[post["published"][:10]] * 2)
-                if selection_group(lead) != "Recommended":
-                    continue
-                used_titles.add(title_zh.casefold())
-                families.append(lead)
-                used_ids.add(post["id"])
-                editorial_count += 1
-                used_videos.add(video_id)
-                seen_text.add(body.casefold())
-    if full_window[0]["game"] == "genshin" and editorial_count < 8:
-        families.extend(genshin_backup_topics(families, full_window, 8 - editorial_count))
+    if full_window[0]["game"] == "genshin" and len(families) < 12:
+        families.extend(genshin_backup_topics(families, full_window, 12 - len(families)))
     from statistics import median
     sizes = [e["member_count"] for e in families]
     digest = dict(events=len(sizes), singles=sizes.count(1), median=median(sizes) if sizes else 0,
@@ -1490,11 +1458,10 @@ def analyze(posts, timings=None):
         e["percentile_note"][1] if e.get("percentile_note") else 0,
         e["rank_score"]), reverse=True)
     game = full_window[0]["game"]
-    editorial = rank_editorial([event for event in ranked if event["selection_group"] == "Recommended"], game)
+    editorial = rank_editorial(ranked, game)
+    editorial.sort(key=lambda event: (priority[event["selection_group"]], event["recommendation_score"]), reverse=True)
     editorial = distinct_editorial_topics(editorial, limit=len(editorial))
-    shortlist = group_recommendations(editorial, game)[:8]
-    shortlist += [event for event in ranked if event["selection_group"] == "Observation"][:2]
-    shortlist += [event for event in ranked if event["selection_group"] == "Community insight"][:2]
+    shortlist = fill_recommendation_slots(group_recommendations(editorial, game), full_window, game)
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
     if needs_edit:
@@ -1517,7 +1484,8 @@ def analyze(posts, timings=None):
     if game == "genshin":
         polish_genshin_headlines(review_topics)
     for event in review_topics:
-        classify_and_brief(event)
+        if selection_group(event) == "Recommended":
+            classify_and_brief(event)
     translate_selected_quotes(review_topics)
     timings["Review and ranking"] = time.perf_counter() - started
     return shortlist
