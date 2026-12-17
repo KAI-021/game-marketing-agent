@@ -78,14 +78,57 @@ def default_hooks(game, event, topic_type):
             ("detail", "细节悬念", "A story detail", "Which moment deserves a closer look?", "A cited in-game scene or attributed player quote"),
             ("source", "证据拆解", "Story or speculation?", "Let's check what the game actually shows.", "Two original text cards: in-game evidence and unconfirmed claims"),
         ]
+    translations = {
+        "pull": {
+            "decision": ("抽还是攒？", "这个卡池能带来什么？", "角色名称与有出处的卡池画面或原创文字卡并排"),
+            "value": ("值得投入抽卡资源吗？", "决定之前，先看哪些信息？", "有出处的角色细节与抽卡资源图示并排"),
+            "question": ("抽卡之前", "玩家对这个角色有哪些疑问？", "用原创文字卡展示注明来源的玩家提问"),
+        },
+        "change": {
+            "impact": ("改了什么？", "这可能怎样影响下一局？", "有出处的更新公告与原创玩法标注并排"),
+            "source": ("核对更新内容", "官方公告到底写了什么？", "突出显示有出处的更新公告文字"),
+            "decision": ("开玩之前", "应该先看哪项更新细节？", "用原创文字卡展示一项有出处的更新细节"),
+        },
+        "story": {
+            "question": ("游戏内剧情", "游戏里究竟发生了什么？", "有出处的游戏内画面或原创标题卡"),
+            "detail": ("一个剧情细节", "你注意到这个瞬间了吗？", "放大展示有出处的剧情画面细节"),
+            "source": ("剧情实际呈现了什么？", "把已呈现的内容和猜测分开看。", "两张原创文字卡：已呈现内容与未经证实的猜测"),
+        },
+        "reward": {
+            "claim": ("可以领什么？", "官方的领取详情在哪里？", "有出处的奖励公告或原创文字卡"),
+            "check": ("核对奖励", "领取条件具体怎么写？", "突出显示有出处的公告领取条件"),
+            "value": ("奖励速览", "列出的奖励里你最关注哪项？", "用原创文字卡展示有出处的奖励名称"),
+        },
+        "debate": {
+            "question": ("玩家在问什么？", "大家实际在讨论什么？", "用原创文字卡展示注明来源的玩家评论"),
+            "context": ("看清讨论原话", "这条评论的上下文是什么？", "有出处的评论及其上下文"),
+            "evidence": ("说法还是事实？", "哪些观点能核实？", "原创文字卡区分有出处的说法与已核实细节"),
+        },
+        "other": {
+            "question": ("关键问题", "这件事与玩家有什么关系？", "用原创文字卡展示有出处的原文摘录"),
+            "context": ("发生了什么？", "先看原文交代的背景。", "有出处的原文摘录与简明时间线"),
+            "evidence": ("从原文出发", "原帖到底展示了什么？", "突出显示有出处的原文段落"),
+        },
+    }
+    if game == "identityv" and event.get("recommendation_family") == "identityv:分歧点" and topic_type == "story":
+        translations["story"] = {
+            "question": ("游戏内剧情", "游戏里究竟发生了什么？", "写明《分歧点》的原创标题卡"),
+            "detail": ("一个剧情细节", "哪个瞬间值得仔细看？", "有出处的游戏内画面或注明来源的玩家原话"),
+            "source": ("剧情还是猜测？", "核对游戏里实际呈现的内容。", "两张原创文字卡：游戏内证据与未经证实的说法"),
+        }
     hooks = []
     for ident, label, screen_end, voice_end, shot in variants[topic_type]:
+        screen_zh, voice_zh, shot_zh = translations[topic_type][ident]
         screen = f"{subject}: {screen_end}"
         named_voice = f"{subject}: {voice_end}"
         voice = voice_end if topic_type == "story" or len(named_voice.split()) > 9 else named_voice
+        if voice == named_voice:
+            voice_zh = f"{subject_zh}：{voice_zh}"
         hooks.append({"pattern_id": f"default-{topic_type}-{ident}", "structure_label": label,
                       "topic_type": topic_type, "on_screen_text": screen, "voiceover": voice,
-                      "first_shot": shot, "evidence_ids": evidence_ids, "title": screen,
+                      "first_shot": shot, "on_screen_text_zh": f"{subject_zh}：{screen_zh}",
+                      "voiceover_zh": voice_zh, "first_shot_zh": shot_zh,
+                      "evidence_ids": evidence_ids, "title": screen,
                       "opening_line": voice, "first_three_seconds": shot,
                       "payoff": event.get("angle") or "Explain the cited player question.",
                       "meaning_zh": f"{subject_zh} · {label}", "source_kind": "editorial_default"})
@@ -118,7 +161,9 @@ def generate_hooks(game, event, topic_type):
     patterns = [{"id": ident, "structure": structure, "first_shot": shot} for ident, structure, shot in PATTERNS[topic_type]]
     result = chat(
         'Write opening proposals for an English short about the approved game topic. Use only supplied posts for facts. '
-        'Return one item per pattern: pattern_id, on_screen_text, voiceover, first_shot, evidence_ids, skipped_reason. '
+        'Return one item per pattern: pattern_id, on_screen_text, voiceover, first_shot, '
+        'on_screen_text_zh, voiceover_zh, first_shot_zh, evidence_ids, skipped_reason. '
+        'The three _zh fields must be faithful Simplified Chinese translations of the matching English fields. '
         'Both English text fields must be at most 10 words and name a concrete person, event, decision, or change. '
         'The on-screen text identifies the topic while voiceover adds a complementary question or payoff; do not repeat identical wording. '
         'Do not invent release status, rewards, dates, counts, official claims, or opposing sides. '
@@ -139,6 +184,9 @@ def generate_hooks(game, event, topic_type):
         if not isinstance(ids, list) or not ids or any(type(ident) is not int or ident not in allowed for ident in ids):
             continue
         if any(not isinstance(value, str) or not value.strip() for value in fields):
+            continue
+        translations = (row.get("on_screen_text_zh"), row.get("voiceover_zh"), row.get("first_shot_zh"))
+        if any(not isinstance(value, str) or not re.search(r"[\u3400-\u9fff]", value) for value in translations):
             continue
         if (len(re.findall(r"\b[\w'-]+\b", fields[0])) > 10
                 or len(re.findall(r"\b[\w'-]+\b", fields[1])) > 9

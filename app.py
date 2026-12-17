@@ -452,11 +452,15 @@ elif node == "hooks":
                 proposal = options[selected_hook]
                 if proposal.get("source_kind") == "editorial_default":
                     st.caption(t("Editorial default · source-linked, performance not verified"))
-                if proposal.get("meaning_zh") and st.session_state.get("interface-language") == "zh":
-                    st.caption(t("Chinese meaning · {meaning}", meaning=proposal["meaning_zh"]))
                 st.markdown(f"**{t('On-screen text')}** · {proposal['on_screen_text']}")
+                if st.session_state.get("interface-language") == "zh" and proposal.get("on_screen_text_zh"):
+                    st.caption(t("Chinese translation · {text}", text=proposal["on_screen_text_zh"]))
                 st.markdown(f"**{t('First line')}** · {proposal['voiceover']}")
+                if st.session_state.get("interface-language") == "zh" and proposal.get("voiceover_zh"):
+                    st.caption(t("Chinese translation · {text}", text=proposal["voiceover_zh"]))
                 st.markdown(f"**{t('First shot')}** · {t(proposal['first_shot'])}")
+                if st.session_state.get("interface-language") == "zh" and proposal.get("first_shot_zh"):
+                    st.caption(t("Chinese translation · {text}", text=proposal["first_shot_zh"]))
                 st.caption(t("Source post IDs: {ids}", ids=", ".join(map(str, proposal["evidence_ids"]))))
                 if st.button(t("Use this hook and open Script Writer"), type="primary", key=f"choose-hook-{game}"):
                     state["chosen_hook"] = proposal
