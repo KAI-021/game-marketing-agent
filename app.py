@@ -640,6 +640,15 @@ else:
 if node == "writer":
     references = list(state.get("reference_library", {}).values())
     preset = selected_preset(game, references, True, selected=state.get("chosen_hook"))
+    # Sessions can retain the older announcement-style built-in hook after a deploy.
+    if (preset and preset.get("pattern_id") == "official-christmas-map"
+            and preset.get("voiceover") == "This Christmas map just opened."):
+        current_event = state.get("hook_topic") or topic
+        replacement = next((row for row in default_hooks(game, current_event, "reward")
+                            if row["pattern_id"] == "official-christmas-map"), None)
+        if replacement:
+            preset = replacement
+            state["chosen_hook"] = replacement
     if preset:
         st.caption(t("Opening template · {title}", title=t(preset["title"])))
     elif references:
@@ -647,11 +656,13 @@ if node == "writer":
     if not preset:
         st.info(t("Select an evidence-based opening in Hook Analyst first."))
     if st.button(t("Generate storyboard and run checks"), type="primary", icon=":material/auto_awesome:", key=f"draft-{game}", disabled=not preset):
+        state["draft_is_previous"] = True
         try:
             with st.spinner(t("Generating the English storyboard")):
                 draft = step(state, "Writer and script review agents",
                              lambda: v.draft(state.get("hook_topic") or topic, references, [], hook_preset=preset))
             state.update(draft=draft, revision=state.get("revision", 0) + 1, voices={})
+            state["draft_is_previous"] = False
             state["ai_draft"] = copy.deepcopy(draft)
             for key in ("rough", "before", "preview", "visual_matches"):
                 state.pop(key, None)
@@ -659,6 +670,8 @@ if node == "writer":
             report_error(exc)
     draft = state.get("draft")
     if draft:
+        if state.get("draft_is_previous"):
+            st.info("本次生成失败；下方仍是上一次的分镜，不是新生成的结果。")
         if draft.get("blocked"):
             st.warning(t("This draft needs revision before filming or export."))
             for note in draft.get("review_notes") or draft.get("warnings", []):

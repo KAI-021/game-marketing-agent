@@ -174,10 +174,15 @@ def draft(event, references, assets, *, hook_preset=None):
             proposed = checked_storyboard(proposed, evidence_ids, reference_ids)
             if hook_preset and hook_preset.get("evidence_ids"):
                 opening = proposed["scenes"][0]
-                if (opening["narration"].strip() != hook_preset["voiceover"].strip()
-                        or opening["subtitle"].strip() != hook_preset["on_screen_text"].strip()
-                        or not set(hook_preset["evidence_ids"]).issubset(opening["evidence_ids"])):
-                    raise ValueError("The first shot must match the selected hook and cite its evidence")
+                hook_ids = set(hook_preset["evidence_ids"])
+                if not hook_ids.issubset(evidence_ids):
+                    raise ValueError("The selected hook cites evidence unavailable for this topic")
+                # The selected opening is an editor choice. Restore its exact wording
+                # without spending another model call when the writer paraphrases it.
+                opening["narration"] = hook_preset["voiceover"].strip()
+                opening["subtitle"] = hook_preset["on_screen_text"].strip()
+                opening["visual"] = hook_preset["first_shot"].strip()
+                opening["evidence_ids"] = sorted(set(opening["evidence_ids"]) | hook_ids)
         except ValueError as exc:
             feedback = [str(exc)]
             audit.append({"stage": "Writer", "attempt": attempt, "status": "Invalid", "details": feedback})
