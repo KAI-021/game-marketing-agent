@@ -33,40 +33,63 @@ def hook_subject(game, event):
 
 
 def default_hooks(game, event, topic_type):
-    """Immediate, source-linked editorial fallbacks; no performance claim or model call."""
+    """Offer distinct, source-linked openings without claiming measured performance."""
     if topic_type not in PATTERNS:
         return []
     evidence_ids = [row["id"] for row in event.get("evidence", []) if row.get("id") is not None][:3]
     if not evidence_ids:
         return []
     subject, subject_zh = hook_subject(game, event)
-    endings = {
-        "pull": ("Pull or save?", "Pull or save?", "Two character or banner names as original text graphics"),
-        "change": ("What changed?", "What changed for players?", "A cited notice or original before and after graphic"),
-        "story": ("What did you miss?", "What did players notice?", "A cited official scene or original text graphic"),
-        "reward": ("What can you claim?", "What can players claim?", "A cited reward notice or original text graphic"),
-        "debate": ("Why the debate?", "Why are players discussing it?", "Attributed player comments as original text graphics"),
-        "other": ("What matters here?", "Why does this matter now?", "A cited source excerpt as an original text graphic"),
+    variants = {
+        "pull": [
+            ("decision", "抽卡决策", "Pull or save?", "What does this banner offer?", "Character name beside a cited banner or original text card"),
+            ("value", "资源价值", "Worth your pulls?", "Here's what to check before deciding.", "A cited character detail beside a pull-currency graphic"),
+            ("question", "玩家疑问", "Before you pull", "What are players asking about this character?", "An attributed player question on an original text card"),
+        ],
+        "change": [
+            ("impact", "影响提问", "What changed?", "How could this affect your next match?", "A cited update notice beside original gameplay labels"),
+            ("source", "公告核查", "Check the update", "What does the official notice actually say?", "Highlighted text from a cited update notice"),
+            ("decision", "行动提示", "Before you play", "Which update detail should you check first?", "One cited update detail as an original text graphic"),
+        ],
+        "story": [
+            ("question", "剧情提问", "The in-game story", "What actually happens in-game?", "A cited in-game scene or an original title card"),
+            ("detail", "细节悬念", "One story detail", "Did you catch this moment?", "A cited scene detail enlarged on screen"),
+            ("source", "证据拆解", "What the story shows", "Let's separate what we see from guesses.", "Two original text cards: shown and unconfirmed"),
+        ],
+        "reward": [
+            ("claim", "领取方式", "What can you claim?", "Where do you find the official details?", "A cited reward notice or original text card"),
+            ("check", "条件核查", "Check the reward", "What do the claim conditions say?", "Highlighted conditions from a cited notice"),
+            ("value", "福利盘点", "Reward roundup", "Which listed reward matters to you?", "Cited reward names on an original text graphic"),
+        ],
+        "debate": [
+            ("question", "争议提问", "The player question", "What are people actually discussing?", "An attributed player comment as an original text card"),
+            ("context", "原话还原", "Read the discussion", "What's the context behind this comment?", "A cited comment with its surrounding source context"),
+            ("evidence", "证据核查", "Claim or fact?", "Which points can we verify?", "Original text cards separating cited claims from verified details"),
+        ],
+        "other": [
+            ("question", "核心提问", "The key question", "Why does this matter to players?", "A cited source excerpt as an original text card"),
+            ("context", "背景速览", "What happened?", "Here's the context from the source.", "A cited source excerpt with a simple timeline graphic"),
+            ("evidence", "原帖拆解", "From the source", "What does the original post actually show?", "One highlighted passage from a cited source"),
+        ],
     }
-    screen_end, voice_end, shot = endings[topic_type]
     if game == "identityv" and event.get("recommendation_family") == "identityv:分歧点" and topic_type == "story":
-        screen_end = "What happens in-game?"
-        voice_end = "What happens in-game?"
-        shot = "Original title card naming Point of Divergence"
-    # Leave enough room for a specific subject inside the spoken three-second opening.
-    subject = " ".join(subject.split()[:max(1, 9 - len(voice_end.split()))])
-    screen = f"{subject}: {screen_end}"
-    voice = f"{subject}: {voice_end}"
-    return [{"pattern_id": f"default-{topic_type}", "topic_type": topic_type,
-             "on_screen_text": screen, "voiceover": voice, "first_shot": shot,
-             "evidence_ids": evidence_ids, "title": screen, "opening_line": voice,
-             "first_three_seconds": shot,
-             "payoff": event.get("angle") or "Explain the cited player question.",
-             "meaning_zh": f"{subject_zh}：" + ("游戏内剧情讲了什么？" if game == "identityv" and
-                            event.get("recommendation_family") == "identityv:分歧点" else {
-                                "pull": "抽还是攒？", "change": "改了什么？", "story": "有哪些值得注意的细节？",
-                                "reward": "能领到什么？", "debate": "玩家争论什么？", "other": "为什么值得关注？"}[topic_type]),
-             "source_kind": "editorial_default"}]
+        variants["story"] = [
+            ("question", "剧情提问", "The in-game story", "What actually happens in-game?", "Original title card naming Point of Divergence"),
+            ("detail", "细节悬念", "A story detail", "Which moment deserves a closer look?", "A cited in-game scene or attributed player quote"),
+            ("source", "证据拆解", "Story or speculation?", "Let's check what the game actually shows.", "Two original text cards: in-game evidence and unconfirmed claims"),
+        ]
+    hooks = []
+    for ident, label, screen_end, voice_end, shot in variants[topic_type]:
+        screen = f"{subject}: {screen_end}"
+        named_voice = f"{subject}: {voice_end}"
+        voice = voice_end if topic_type == "story" or len(named_voice.split()) > 9 else named_voice
+        hooks.append({"pattern_id": f"default-{topic_type}-{ident}", "structure_label": label,
+                      "topic_type": topic_type, "on_screen_text": screen, "voiceover": voice,
+                      "first_shot": shot, "evidence_ids": evidence_ids, "title": screen,
+                      "opening_line": voice, "first_three_seconds": shot,
+                      "payoff": event.get("angle") or "Explain the cited player question.",
+                      "meaning_zh": f"{subject_zh} · {label}", "source_kind": "editorial_default"})
+    return hooks
 
 
 def infer_type(event):
@@ -97,6 +120,7 @@ def generate_hooks(game, event, topic_type):
         'Write opening proposals for an English short about the approved game topic. Use only supplied posts for facts. '
         'Return one item per pattern: pattern_id, on_screen_text, voiceover, first_shot, evidence_ids, skipped_reason. '
         'Both English text fields must be at most 10 words and name a concrete person, event, decision, or change. '
+        'The on-screen text identifies the topic while voiceover adds a complementary question or payoff; do not repeat identical wording. '
         'Do not invent release status, rewards, dates, counts, official claims, or opposing sides. '
         'If evidence cannot fill a pattern, set skipped_reason and leave text blank. '
         'Use cleared official footage, user footage, or original text graphics; never fabricate gameplay. '
@@ -118,6 +142,7 @@ def generate_hooks(game, event, topic_type):
             continue
         if (len(re.findall(r"\b[\w'-]+\b", fields[0])) > 10
                 or len(re.findall(r"\b[\w'-]+\b", fields[1])) > 9
+                or re.sub(r"\W+", "", fields[0].casefold()) == re.sub(r"\W+", "", fields[1].casefold())
                 or any(re.search(r"[\u3400-\u9fff]", value) for value in fields[:2])):
             continue
         accepted.append({**row, "topic_type": topic_type, "title": row["on_screen_text"],

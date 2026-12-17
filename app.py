@@ -445,9 +445,10 @@ elif node == "hooks":
                     report_error(exc)
             options = [*default_hooks(game, topic, kind), *state.get("hook_options", [])]
             if options:
-                selected_hook = st.radio(t("Choose an opening"), range(len(options)),
-                                         format_func=lambda i: options[i]["on_screen_text"],
-                                         key=f"selected-hook-{game}-{kind}-{sha(topic['title'].encode())[:8]}")
+                selected_hook = (st.radio(t("Choose an opening"), range(len(options)),
+                                          format_func=lambda i: options[i].get("structure_label") or options[i]["on_screen_text"],
+                                          key=f"selected-hook-{game}-{kind}-{sha(topic['title'].encode())[:8]}")
+                                 if len(options) > 1 else 0)
                 proposal = options[selected_hook]
                 if proposal.get("source_kind") == "editorial_default":
                     st.caption(t("Editorial default · source-linked, performance not verified"))
