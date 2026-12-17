@@ -48,6 +48,30 @@ def featured_storyboard(event, hook_preset, references):
         for seconds, narration, subtitle, visual, purpose, evidence_ids in beats]}
 
 
+STORYBOARD_ARCS = {
+    "reward": ("Show the most tangible verified reward or event action in the first three seconds; "
+               "show the actual reward by shot two; show one distinct activity required or available; "
+               "show the verified earning or selection interface; invite one concrete choice or action."),
+    "character": ("Open with one verified character action or ability effect; show the character in context; "
+                  "demonstrate how that action changes a real match; show a different payoff or tradeoff; "
+                  "invite the viewer to try the character. Do not invent abilities or assume a banner."),
+    "story": ("Open on a specific sourced character action, object, or unsettling frame; establish only the "
+              "minimum context needed; show a second, different story beat; reveal a supported consequence "
+              "without spoiling or inventing a choice; invite the viewer to discover the answer in game."),
+    "pull": ("Open on the sourced pull-or-save decision; show the first actual banner option; show the "
+             "alternative or opportunity cost; show the verified resource or gameplay consequence; "
+             "ask the viewer which option they would take. If banner evidence is absent, do not write a pull script."),
+    "change": ("Open on the visible before-and-after difference; show the documented old behavior briefly; "
+               "demonstrate the new behavior in gameplay; show its practical consequence for a player; "
+               "invite the viewer to test the change. Do not call a change a buff or nerf without support."),
+    "debate": ("Open with the actual moment being debated; present one attributed position; present the "
+               "opposing attributed position; return to the gameplay or scene that lets viewers judge; "
+               "ask them to take a side without claiming a community consensus."),
+    "other": ("Open with one concrete, sourced thing the viewer can see or do; show why it matters in game; "
+              "show a distinct action or visual; show its result; invite the viewer to try or investigate it."),
+}
+
+
 def play_concept(event, hook_preset):
     """Give the writer a playable idea, not a list of facts to recite."""
     topic = (hook_preset or {}).get("topic_type", "")
@@ -67,22 +91,7 @@ def play_concept(event, hook_preset):
                 "activity cannot be recorded yet, name the exact missing capture in the shot direction; "
                 "do not invent footage. Keep narration short and conversational, and avoid repeating the "
                 "same map description or costume claim in multiple shots.")
-    if topic == "debate":
-        return "Show the actual choice or gameplay moment first; use sourced opposing opinions only after viewers understand it."
-    if topic == "character":
-        return ("Sell the character experience: show the character in action, demonstrate one verified ability or "
-                "decision in real gameplay, show its visible payoff, then invite the viewer to try it. "
-                "If ability footage or evidence is missing, request that footage rather than inventing an ability.")
-    if topic == "story":
-        return ("Sell the story experience: open on a verified character action or visual detail, show the scene that "
-                "raises a question, reveal only what the evidence supports, then invite the viewer to discover the rest in game. "
-                "Do not summarize the plot or invent a playable choice.")
-    return ("Sell the event experience: open on the most appealing verified in-game sight or reward; show the viewer "
-            "entering or exploring the event space; show a second distinct thing they can actually see or do; "
-            "show the verified reward or choice in the game UI; end with a concrete invitation to enter, explore, "
-            "or choose. If an action is not documented, recommend the exact gameplay recording needed instead of inventing it. "
-            "For the Identity V Christmas public map, favor the snowy market and in-game map exploration over "
-            "dates, announcement screenshots, or player-comment reactions. The two B-tier event costumes are a choice of one, not two rewards to claim.")
+    return STORYBOARD_ARCS.get(topic, STORYBOARD_ARCS["other"])
 
 
 def checked_storyboard(result, evidence_ids, reference_ids):
@@ -127,8 +136,10 @@ def script_review(result, context):
         'Use at most one announcement screenshot or text card in a promotional short. '
         'Check claims in narration and captions against the specifically cited evidence for that scene. '
         'Check the opening can hook the viewer in the first three seconds and date language is justified. '
-        'For a reward-led event, recommend bringing the reward on screen by the second shot, and use distinct '
-        'playable activities rather than repeated scenery. Treat this as creative feedback unless an actual claim is false. '
+        'Use the topic-specific play_concept to recommend an earlier payoff and varied shots. '
+        'For a reward-led event, recommend bringing the reward on screen by the second shot. '
+        'If scenes repeat the same action, setting, or message, recommend a concrete replacement from cited evidence. '
+        'Treat pacing and order as creative advice unless a factual claim or media instruction is invalid. '
         'Check that the visual directions use real or openly designated editorial material without fabricating gameplay, '
         'game characters, or official logos. Check attribution and disclosure directions where applicable. '
         'Return JSON {"decision":"pass|revise","issues":[{"scene":1,"severity":"blocker|advice",'
@@ -138,7 +149,8 @@ def script_review(result, context):
         'Never penalize a missing source file at script review. Asset matching checks availability separately. '
         'Passing with advice or no issues is valid. Every revise decision must contain at least one blocker.',
         {"event": context["event"], "references": context["references"],
-         "hook_template": context.get("hook_template"), "draft": result})
+         "hook_template": context.get("hook_template"), "play_concept": context.get("play_concept"),
+         "draft": result})
     decision = response.get("decision")
     issues = response.get("issues")
     if decision not in ("pass", "revise") or not isinstance(issues, list) or len(issues) > 14:
@@ -177,6 +189,9 @@ def draft(event, references, assets, *, hook_preset=None):
                 'You are a game short-video creative director. Recommend a compelling reason to enter and play, '
                 'then build the shots around that experience. Do not make an event recap or a report on reactions. '
                 'Follow play_concept as the creative arc, adapting each beat to verified facts and available footage. '
+                'Prefer five shots of 3, 7, 7, 9, and 7 seconds. Give each shot a distinct job from the arc; '
+                'bring the most tangible verified payoff on screen by shot two. '
+                'When a proposed beat lacks evidence, replace it with another verified beat, not generic filler. '
                 'For each shot, ask: what does the viewer get to see or do in the game, and why would that make them want to try it? '
                 'A source citation is internal fact provenance; it does NOT mean the source post should appear on screen. '
                 'Never turn a cited player comment into a screenshot, quote card, or narrated reaction in a promotional video. '
@@ -319,6 +334,7 @@ def review_human_revision(draft, event, edited_scenes):
         raise ValueError("; ".join(warnings))
     review = script_review(revised, {
         "event": event, "references": draft.get("breakdown", []), "hook_template": preset,
+        "play_concept": play_concept(event, preset),
     })
     if review["decision"] != "pass":
         raise ValueError("; ".join(f"Shot {row['scene']}: {row['reason']} {row['fix']}"
