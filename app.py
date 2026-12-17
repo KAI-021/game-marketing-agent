@@ -27,7 +27,7 @@ import video as v
 from visual_match import match_visual
 from workflow import shot_brief, step
 
-st.set_page_config(page_title="出海短视频助手", layout="wide")
+st.set_page_config(page_title="海外游戏营销助手", layout="wide")
 st.session_state.setdefault("interface-language", initial_language())
 HOT_TOPIC_REVISION = precompute.REVISION
 
