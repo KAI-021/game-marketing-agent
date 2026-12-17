@@ -680,6 +680,9 @@ if node == "writer":
             translated = state.get("storyboard_translation") if state.get("storyboard_translation_key") == translation_key else None
             if translated:
                 st.caption(t("Machine translation for review only; the English script is used for production."))
+                if any(str(value).startswith("未译（原文）：") for row in translated.values()
+                       for value in row.values()):
+                    st.warning(t("Some fields could not be translated and show the English original."))
                 st.dataframe([{"Shot": scene["scene"], "Chinese narration": translated[scene["scene"]]["narration_zh"],
                                "Chinese captions": translated[scene["scene"]]["subtitle_zh"],
                                "Chinese visual direction": translated[scene["scene"]]["visual_zh"],

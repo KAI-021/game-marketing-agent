@@ -576,5 +576,6 @@
   "Chinese intended effect": "中文预期效果",
   "Storyboard translation did not cover every shot": "分镜译文缺少部分镜头。",
   "Storyboard translation changed the shot order": "分镜译文的镜头顺序不一致。",
-  "Storyboard translation is missing Chinese text": "分镜译文缺少中文内容。"
+  "Storyboard translation is missing Chinese text": "分镜译文缺少中文内容。",
+  "Some fields could not be translated and show the English original.": "少数字段未能翻译，已保留英文原句。"
 }
