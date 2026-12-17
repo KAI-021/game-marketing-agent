@@ -1,4 +1,5 @@
 """Evidence-bound hook patterns shared by both games."""
+import copy
 import re
 
 from pipeline import GAMES, chat
@@ -18,6 +19,33 @@ GENERATED_LABELS_ZH = {
     "reward-window": "领取提醒", "reward-explain": "领取方式", "debate-split": "双方观点",
     "debate-question": "社区讨论", "topic-question": "核心提问",
 }
+
+
+def hook_event_with_official_sources(game, event):
+    """Keep official reward facts separate from player reactions for hook writing."""
+    enriched = copy.deepcopy(event)
+    title = f"{event.get('title', '')} {event.get('title_zh', '')}".casefold()
+    if game != "identityv" or not re.search(r"2026.*(?:christmas|圣诞|聖誕)|(?:christmas|圣诞|聖誕).*2026", title):
+        return enriched
+    official = [
+        {"id": -20261210, "source_type": "official", "source": "Identity V official preview",
+         "quote": "your choice of one of two B-rarity Christmas event Costumes",
+         "url": "https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html"},
+        {"id": -20261211, "source_type": "official", "source": "Identity V official preview",
+         "quote": "Magical Christmas will soon be available in the Shop",
+         "url": "https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html"},
+        {"id": -20261217, "source_type": "official", "source": "Identity V official update",
+         "quote": "期間限定公共マップ「冬夜の賛歌」が開放！",
+         "translation_zh": "限时公共地图《冬夜的赞歌》开放。",
+         "url": "https://www.identityvgame.com/jp/news/update/20261216/35356_1323128.html"},
+        {"id": -20261218, "source_type": "official", "source": "Identity V official update",
+         "quote": "雪降る童話のような街で、クリスマスツリーの下の市場に温かな灯りがともる。",
+         "translation_zh": "雪中的童话小镇，圣诞树下的集市亮起温暖灯光。",
+         "url": "https://www.identityvgame.com/jp/news/update/20261216/35356_1323128.html"},
+    ]
+    existing = {row.get("id") for row in enriched.get("evidence", [])}
+    enriched["evidence"] = [*enriched.get("evidence", []), *(row for row in official if row["id"] not in existing)]
+    return enriched
 
 HOOK_MECHANISMS = {
     "dilemma": {"label_zh": "两难选择", "mechanism": "Invite a choice between two supported options",
@@ -79,6 +107,29 @@ def default_hooks(game, event, topic_type):
         return []
     evidence_ids = [row["id"] for row in event.get("evidence", []) if row.get("id") is not None][:3]
     if not evidence_ids:
+        return []
+    official_ids = {row.get("id") for row in event.get("evidence", []) if row.get("source_type") == "official"}
+    if game == "identityv" and topic_type == "reward" and {-20261210, -20261211, -20261217} <= official_ids:
+        proposals = [
+            ("choice", "奖励二选一", "Choose 1 of 2 Christmas skins", "Which event costume would you choose?",
+             "Record the in-game costume selection screen; if unavailable, show an original two-choice card.",
+             "两件圣诞时装中选一件", "你会选哪件活动时装？", "录制游戏内时装二选一界面；若尚未开放，先用原创双选项文字卡。", [-20261210]),
+            ("map", "地图画面", "A new Christmas public map", "Watch the snowy market light up.",
+             "Record the snowy market in the Christmas public map after it opens.",
+             "新的圣诞公共地图", "看雪中的集市亮起灯光。", "地图开放后录制圣诞公共地图中的雪景集市。", [-20261217, -20261218]),
+            ("shop", "商店与活动区别", "Shop skin or event reward?", "These Christmas costumes come from different places.",
+             "Show the two cited official notice lines: Magician in Shop, one B-rarity event choice.",
+             "商店时装还是活动奖励？", "这些圣诞时装的获取途径不同。", "并排展示官方公告两行：魔术师时装在商店，活动可从两件 B 级时装中选一件。", [-20261210, -20261211]),
+        ]
+        return [{"pattern_id": f"official-christmas-{ident}", "structure_label": label,
+                 "topic_type": topic_type, "on_screen_text": screen, "voiceover": voice,
+                 "first_shot": shot, "on_screen_text_zh": screen_zh, "voiceover_zh": voice_zh,
+                 "first_shot_zh": shot_zh, "evidence_ids": ids, "title": screen,
+                 "opening_line": voice, "first_three_seconds": shot,
+                 "payoff": event.get("angle") or "Explain the cited event details.",
+                 "source_kind": "editorial_official"}
+                for ident, label, screen, voice, shot, screen_zh, voice_zh, shot_zh, ids in proposals]
+    if topic_type == "reward":
         return []
     subject, subject_zh = hook_subject(game, event)
     variants = {
@@ -181,7 +232,7 @@ def infer_type(event):
     title = f"{event.get('title', '')} {event.get('title_zh', '')} {event.get('angle', '')} {event.get('angle_zh', '')}".lower()
     if lane == "decision" or re.search(r"抽卡|卡池|原石|pull|banner|primogem", title):
         return "pull"
-    if re.search(r"补偿|奖励|福利|兑换码|reward|redeem|free", title):
+    if re.search(r"补偿|奖励|福利|兑换码|圣诞活动|christmas event|reward|redeem|free", title):
         return "reward"
     if lane == "story" or re.search(r"剧情|预告|主线|魔神任务|cg|story|trailer", title):
         return "story"

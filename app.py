@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import requests
 from subprocess import TimeoutExpired
 from collections import Counter
 from urllib.parse import urlparse
@@ -11,6 +12,7 @@ from urllib.parse import urlparse
 import streamlit as st
 
 from review_ui import install_styles, render_topic_review
+from short_benchmarks import analyze_covers, find_three
 
 import pipeline as p
 from agent_board import AGENTS, workflow_graph
@@ -18,7 +20,8 @@ from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
 from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, default_hooks,
-                           generate_hooks, infer_type, revise_hook, selected_preset, topic_type_eligible)
+                           generate_hooks, hook_event_with_official_sources, infer_type, revise_hook,
+                           selected_preset, topic_type_eligible)
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
 from media_workspace import show as show_media_library, upload_source
 from quality import summarize
@@ -427,6 +430,8 @@ if node == "trends":
 elif node == "hooks":
     topic = state.get("topic")
     if topic:
+        hook_topic = hook_event_with_official_sources(game, topic)
+        state["hook_topic"] = hook_topic
         with st.container(key="default-hook", border=True):
             st.subheader(t("Opening hook"))
             st.caption(t("Three editorial drafts are available. Verify specific claims and footage or generate evidence-checked alternatives."))
@@ -434,20 +439,20 @@ elif node == "hooks":
                                 index=list(TYPE_LABELS).index(infer_type(topic)),
                                 format_func=lambda item: t(TYPE_LABELS[item]), key=f"hook-type-{game}")
             hook_topic_key = sha(json.dumps({"game": game, "title": topic.get("title"),
-                                             "evidence_ids": [row.get("id") for row in topic.get("evidence", [])]},
+                                             "evidence_ids": [row.get("id") for row in hook_topic.get("evidence", [])]},
                                             sort_keys=True, ensure_ascii=False).encode())
             if (state.get("hook_options_type") != kind or state.get("hook_options_topic") != hook_topic_key
-                    or state.get("hook_schema_revision") != "mechanisms-v2"):
+                    or state.get("hook_schema_revision") != "mechanisms-v3"):
                 state.pop("hook_options", None)
                 state.pop("hook_diagnostics", None)
                 state.pop("chosen_hook", None)
                 state.pop("hook_revisions", None)
                 state["hook_options_type"] = kind
                 state["hook_options_topic"] = hook_topic_key
-                state["hook_schema_revision"] = "mechanisms-v2"
+                state["hook_schema_revision"] = "mechanisms-v3"
             st.caption(t("Available mechanisms: {names}", names=" · ".join(
                 HOOK_MECHANISMS[ident]["label_zh"] for ident in MECHANISMS_BY_TYPE[kind])))
-            eligible = topic_type_eligible(topic, kind)
+            eligible = topic_type_eligible(hook_topic, kind)
             if not eligible:
                 st.warning(t("This topic has no cited banner or pull decision. Choose another topic type or add direct evidence."))
             if st.button(t("Generate evidence-based hooks"), type="primary", key=f"generate-hooks-{game}",
@@ -455,11 +460,11 @@ elif node == "hooks":
                 try:
                     hook_diagnostics = []
                     state["hook_options"] = step(state, "Hook writer", lambda: generate_hooks(
-                        game, topic, kind, diagnostics=hook_diagnostics))
+                        game, hook_topic, kind, diagnostics=hook_diagnostics))
                     state["hook_diagnostics"] = hook_diagnostics
                     state["hook_options_type"] = kind
                     state["hook_options_topic"] = hook_topic_key
-                    state["hook_schema_revision"] = "mechanisms-v2"
+                    state["hook_schema_revision"] = "mechanisms-v3"
                     state.pop("chosen_hook", None)
                     if not state["hook_options"]:
                         st.warning(t("No additional hook passed. See the reasons below; default drafts remain available."))
@@ -480,7 +485,9 @@ elif node == "hooks":
                         st.write(f"**{label}** · {stage.get(item['stage'], item['stage'])}：{item['reason']}")
             generated = [row for row in state.get("hook_options", [])
                          if all(row.get(field) for field in ("on_screen_text_zh", "voiceover_zh", "first_shot_zh"))]
-            options = [*default_hooks(game, topic, kind), *generated]
+            options = [*default_hooks(game, hook_topic, kind), *generated]
+            if not options and kind == "reward":
+                st.info(t("Add an official notice naming a specific reward or scene before drafting a reward hook."))
             if options:
                 selected_hook = (st.radio(t("Choose an opening"), range(len(options)),
                                           format_func=lambda i: options[i].get("structure_label") or options[i]["on_screen_text"],
@@ -490,6 +497,8 @@ elif node == "hooks":
                 proposal = state.get("hook_revisions", {}).get(selected_hook, proposal)
                 if proposal.get("source_kind") == "editorial_default":
                     st.caption(t("Editorial draft · source IDs identify the topic; they do not verify every hook claim"))
+                elif proposal.get("source_kind") == "editorial_official":
+                    st.caption(t("Draft based on the cited official announcement; confirm the in-game screen before filming."))
                 st.markdown(f"**{t('On-screen text')}** · {proposal['on_screen_text']}")
                 if st.session_state.get("interface-language") == "zh" and proposal.get("on_screen_text_zh"):
                     st.caption(t("Chinese translation · {text}", text=proposal["on_screen_text_zh"]))
@@ -501,12 +510,15 @@ elif node == "hooks":
                     st.caption(t("Chinese translation · {text}", text=proposal["first_shot_zh"]))
                 st.caption(t("Source post IDs: {ids}", ids=", ".join(map(str, proposal["evidence_ids"]))))
                 with st.expander(t("Cited source excerpts")):
-                    matching = [row for row in topic.get("evidence", [])
+                    matching = [row for row in hook_topic.get("evidence", [])
                                 if row.get("id") in proposal.get("evidence_ids", [])]
                     for row in matching:
                         excerpt = str(row.get("quote") or row.get("text") or "").strip()
                         if excerpt:
-                            st.write(f"#{row['id']} · {excerpt[:350]}")
+                            source_label = t("Official announcement") if row.get("source_type") == "official" else t("Player post")
+                            st.write(f"**{source_label} #{row['id']}** · {excerpt[:350]}")
+                            if row.get("translation_zh") and st.session_state.get("interface-language") == "zh":
+                                st.caption(t("Chinese translation · {text}", text=row["translation_zh"]))
                         if row.get("url"):
                             st.link_button(t("Open original post"), row["url"], key=f"hook-source-{game}-{row['id']}")
                 with st.expander(t("Edit this opening or change its phrasing")):
@@ -525,7 +537,7 @@ elif node == "hooks":
                             editing_base = {**proposal, "on_screen_text": edited_screen,
                                             "voiceover": edited_voice, "first_shot": edited_shot}
                             revised = step(state, "Hook editor", lambda: revise_hook(
-                                topic, editing_base, style=style_request.strip() if rephrase else None,
+                                hook_topic, editing_base, style=style_request.strip() if rephrase else None,
                                 on_screen_text=edited_screen, voiceover=edited_voice, first_shot=edited_shot))
                             state.setdefault("hook_revisions", {})[selected_hook] = revised
                             state["hook_edit_version"] = state.get("hook_edit_version", 0) + 1
@@ -536,6 +548,37 @@ elif node == "hooks":
                     state["chosen_hook"] = proposal
                     st.session_state["workflow_node"] = "writer"
                     st.rerun()
+    st.subheader(t("Find three related short-video covers"))
+    st.caption(t("Rank recent related YouTube videos by views per day, then analyze their covers in one model call. Views do not prove the cover caused performance."))
+    if st.button(t("Find and analyze three covers"), key=f"find-covers-{game}"):
+        try:
+            with st.spinner(t("Finding related videos and analyzing covers")):
+                videos = find_three(game, topic)
+                breakdowns = analyze_covers(videos) if videos else {}
+            state["cover_benchmarks"] = {"topic_key": hook_topic_key, "videos": videos,
+                                         "breakdowns": breakdowns}
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, requests.RequestException) as exc:
+            report_error(exc)
+    cover_result = state.get("cover_benchmarks", {})
+    if cover_result.get("topic_key") == hook_topic_key:
+        if not cover_result.get("videos"):
+            st.info(t("No matching short videos were found in this search window."))
+        for video in cover_result.get("videos", []):
+            details = cover_result.get("breakdowns", {}).get(video["id"], {})
+            with st.container(border=True):
+                st.image(video["thumbnail"], width=320)
+                st.markdown(f"**[{video['title']}]({video['url']})**")
+                st.caption(t("Channel {channel} · {views} views · {daily} views/day · {seconds}s · collected {date}",
+                             channel=video["channel"], views=f"{video['views']:,}",
+                             daily=f"{video['views_per_day']:,}", seconds=video["duration"],
+                             date=video["collected_at"][:10]))
+                if details:
+                    st.write(t("Cover focal point: {value}", value=details.get("focal_point_zh", "")))
+                    st.write(t("Cover text: {value}", value=details.get("cover_text", "")))
+                    st.write(t("Attention mechanism: {value}", value=details.get("mechanism_zh", "")))
+                    st.write(t("Reusable design: {value}", value=details.get("reuse_zh", "")))
+                    if details.get("limits_zh"):
+                        st.caption(details["limits_zh"])
     st.subheader(t("Analyze a reference video"))
     files = st.file_uploader(t("Reference videos for analysis"), type=["mp4", "mov", "mkv", "webm"],
                              accept_multiple_files=True, key=f"reference-{game}")
@@ -629,7 +672,7 @@ if node == "writer":
         try:
             with st.spinner(t("Generating the English storyboard")):
                 draft = step(state, "Writer and script review agents",
-                             lambda: v.draft(topic, references, [], hook_preset=preset))
+                             lambda: v.draft(state.get("hook_topic") or topic, references, [], hook_preset=preset))
             state.update(draft=draft, revision=state.get("revision", 0) + 1, voices={})
             for key in ("rough", "before", "preview", "visual_matches"):
                 state.pop(key, None)

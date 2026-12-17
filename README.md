@@ -25,6 +25,8 @@ python -X utf8 pipeline.py all --interval 3600
 
 YouTube 是自动评论采集候选。配置 `YOUTUBE_API_KEY` 后，可执行 `python -X utf8 pipeline.py all --probe-youtube` 做只读连通性测试；探针不会保存评论。正式采集还需通过 YouTube 评论接口的项目审批，并设置 `YOUTUBE_COMMENTS_APPROVED=true`。Bluesky 与 Mastodon 也会自动采集，并在 `sources.json` 中配置来源角色及 Mastodon 实例。
 
+在“开场钩子”页可点击“查找并拆解三张封面”：使用 YouTube 视频搜索与视频详情接口查找近 60 天、时长 3–90 秒的相关视频，按日均播放量挑选最多三条，随后把三张封面合并为一次模型分析。页面显示原视频链接、播放量、采集日期和封面抓眼手法。日均播放量只是候选排序信号，不证明封面带来了播放量。此功能需要 `YOUTUBE_API_KEY` 和文本模型密钥；不下载或解析视频画面。
+
 SQLite 位于 `data/`，不随源代码提交。正式公网部署请为数据库配置持久卷，并将采集进程与 Web 服务一起运行。会话中的剪辑草稿在下载前依赖当前浏览器会话。
 
 ## A · 热点监测
