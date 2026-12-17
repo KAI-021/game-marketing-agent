@@ -17,7 +17,8 @@ from agent_board import AGENTS, workflow_graph
 from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
-from hook_patterns import PATTERNS, TYPE_LABELS, default_hooks, generate_hooks, infer_type, selected_preset
+from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, default_hooks,
+                           generate_hooks, infer_type, revise_hook, selected_preset)
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
 from media_workspace import show as show_media_library, upload_source
 from quality import summarize
@@ -435,15 +436,22 @@ elif node == "hooks":
             hook_topic_key = sha(json.dumps({"game": game, "title": topic.get("title"),
                                              "evidence_ids": [row.get("id") for row in topic.get("evidence", [])]},
                                             sort_keys=True, ensure_ascii=False).encode())
-            if state.get("hook_options_type") != kind or state.get("hook_options_topic") != hook_topic_key:
+            if (state.get("hook_options_type") != kind or state.get("hook_options_topic") != hook_topic_key
+                    or state.get("hook_schema_revision") != "mechanisms-v1"):
                 state.pop("hook_options", None)
                 state.pop("chosen_hook", None)
-            st.caption(t("Available structures: {names}", names=" · ".join(t(row[1]) for row in PATTERNS[kind])))
+                state.pop("hook_revisions", None)
+                state["hook_options_type"] = kind
+                state["hook_options_topic"] = hook_topic_key
+                state["hook_schema_revision"] = "mechanisms-v1"
+            st.caption(t("Available mechanisms: {names}", names=" · ".join(
+                HOOK_MECHANISMS[ident]["label_zh"] for ident in MECHANISMS_BY_TYPE[kind])))
             if st.button(t("Generate evidence-based hooks"), type="primary", key=f"generate-hooks-{game}"):
                 try:
                     state["hook_options"] = step(state, "Hook writer", lambda: generate_hooks(game, topic, kind))
                     state["hook_options_type"] = kind
                     state["hook_options_topic"] = hook_topic_key
+                    state["hook_schema_revision"] = "mechanisms-v1"
                     state.pop("chosen_hook", None)
                 except ValueError as exc:
                     if str(exc) in {"No opening passed the independent evidence check",
@@ -462,6 +470,7 @@ elif node == "hooks":
                                           key=f"selected-hook-{game}-{kind}-{sha(topic['title'].encode())[:8]}")
                                  if len(options) > 1 else 0)
                 proposal = options[selected_hook]
+                proposal = state.get("hook_revisions", {}).get(selected_hook, proposal)
                 if proposal.get("source_kind") == "editorial_default":
                     st.caption(t("Editorial default · source-linked, performance not verified"))
                 st.markdown(f"**{t('On-screen text')}** · {proposal['on_screen_text']}")
@@ -474,6 +483,29 @@ elif node == "hooks":
                 if st.session_state.get("interface-language") == "zh" and proposal.get("first_shot_zh"):
                     st.caption(t("Chinese translation · {text}", text=proposal["first_shot_zh"]))
                 st.caption(t("Source post IDs: {ids}", ids=", ".join(map(str, proposal["evidence_ids"]))))
+                with st.expander(t("Edit this opening or change its phrasing")):
+                    with st.form(key=f"edit-hook-{game}-{kind}-{selected_hook}-{state.get('hook_edit_version', 0)}"):
+                        edited_screen = st.text_input(t("On-screen text"), value=proposal["on_screen_text"])
+                        edited_voice = st.text_input(t("First line"), value=proposal["voiceover"])
+                        edited_shot = st.text_input(t("First shot"), value=proposal["first_shot"])
+                        style_request = st.text_input(t("Change the phrasing (optional)"),
+                                                      placeholder=t("More conversational; avoid a question"))
+                        apply_edit = st.form_submit_button(t("Check and save edits"))
+                        rephrase = st.form_submit_button(t("Rephrase with evidence"))
+                    if apply_edit or rephrase:
+                        try:
+                            if rephrase and not style_request.strip():
+                                raise ValueError("Describe how you want the opening rephrased")
+                            editing_base = {**proposal, "on_screen_text": edited_screen,
+                                            "voiceover": edited_voice, "first_shot": edited_shot}
+                            revised = step(state, "Hook editor", lambda: revise_hook(
+                                topic, editing_base, style=style_request.strip() if rephrase else None,
+                                on_screen_text=edited_screen, voiceover=edited_voice, first_shot=edited_shot))
+                            state.setdefault("hook_revisions", {})[selected_hook] = revised
+                            state["hook_edit_version"] = state.get("hook_edit_version", 0) + 1
+                            st.rerun()
+                        except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+                            report_error(exc)
                 if st.button(t("Use this hook and open Script Writer"), type="primary", key=f"choose-hook-{game}"):
                     state["chosen_hook"] = proposal
                     st.session_state["workflow_node"] = "writer"

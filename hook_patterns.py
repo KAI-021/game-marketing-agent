@@ -19,6 +19,41 @@ GENERATED_LABELS_ZH = {
     "debate-question": "社区讨论", "topic-question": "核心提问",
 }
 
+HOOK_MECHANISMS = {
+    "dilemma": {"label_zh": "两难选择", "mechanism": "Invite a choice between two supported options",
+                "slots": ["option_a", "option_b", "cost_or_resource"],
+                "applies_when": "Two genuinely comparable options are present in the cited evidence",
+                "visual": "Show the two cited options side by side"},
+    "detail": {"label_zh": "细节悬念", "mechanism": "Draw attention to a specific overlooked detail",
+               "slots": ["specific_detail", "why_it_matters"],
+               "applies_when": "A specific visible or quoted detail is present in the cited evidence",
+               "visual": "Highlight that exact detail in cleared footage or a sourced text card"},
+    "contrast": {"label_zh": "反差", "mechanism": "Contrast two verified aspects of the same subject",
+                 "slots": ["expectation", "reality"],
+                 "applies_when": "Both sides of the contrast are documented in the cited evidence",
+                 "visual": "Quickly switch between two sourced aspects"},
+    "before_after": {"label_zh": "前后变化", "mechanism": "Show a documented change and its consequence",
+                     "slots": ["before", "after", "player_impact"],
+                     "applies_when": "A cited update or two dated observations verify the before and after",
+                     "visual": "Use a labeled before and after comparison"},
+    "result_first": {"label_zh": "先给结果", "mechanism": "Lead with a supported answer or practical result",
+                     "slots": ["answer", "reason_to_keep_watching"],
+                     "applies_when": "The answer is directly supported by a cited source",
+                     "visual": "Open on a sourced result, notice, or original text card"},
+    "sides": {"label_zh": "争议站队", "mechanism": "Ask viewers to choose between sourced opposing views",
+              "slots": ["view_a", "view_b"],
+              "applies_when": "At least two independent cited posts express genuinely opposing views",
+              "visual": "Display two attributed opposing quotes"},
+}
+MECHANISMS_BY_TYPE = {
+    "pull": ("dilemma", "result_first", "detail"),
+    "change": ("before_after", "result_first", "contrast"),
+    "story": ("detail", "contrast", "result_first"),
+    "reward": ("result_first", "detail", "dilemma"),
+    "debate": ("sides", "contrast", "detail"),
+    "other": ("detail", "result_first", "contrast"),
+}
+
 
 def hook_subject(game, event):
     config = GAMES.get(game, {})
@@ -164,16 +199,18 @@ def generate_hooks(game, event, topic_type):
                 for row in event.get("evidence", []) if row.get("id") is not None][:20]
     if not evidence:
         raise ValueError("Hook generation requires cited source posts")
-    patterns = [{"id": ident, "structure": structure, "first_shot": shot} for ident, structure, shot in PATTERNS[topic_type]]
+    patterns = [{"id": ident, **HOOK_MECHANISMS[ident]} for ident in MECHANISMS_BY_TYPE[topic_type]]
     result = chat(
         'Write opening proposals for an English short about the approved game topic. Use only supplied posts for facts. '
-        'Return one item per pattern: pattern_id, on_screen_text, voiceover, first_shot, '
+        'Choose up to three distinct applicable mechanisms. Check applies_when against evidence before writing. '
+        'Fill slots only from cited evidence and rewrite naturally: preserve the mechanism, not a fixed sentence. '
+        'Return one item per applicable mechanism: pattern_id, on_screen_text, voiceover, first_shot, '
         'on_screen_text_zh, voiceover_zh, first_shot_zh, evidence_ids, skipped_reason. '
         'The three _zh fields must be faithful Simplified Chinese translations of the matching English fields. '
         'Both English text fields must be at most 10 words and name a concrete person, event, decision, or change. '
         'The on-screen text identifies the topic while voiceover adds a complementary question or payoff; do not repeat identical wording. '
         'Do not invent release status, rewards, dates, counts, official claims, or opposing sides. '
-        'If evidence cannot fill a pattern, set skipped_reason and leave text blank. '
+        'If evidence cannot fill a mechanism, set skipped_reason and leave text blank. '
         'Use cleared official footage, user footage, or original text graphics; never fabricate gameplay. '
         'Return JSON {"hooks":[{...}]}.',
         {"game": game, "topic": event.get("title_zh") or event.get("title"),
@@ -204,7 +241,7 @@ def generate_hooks(game, event, topic_type):
                 or len(ids) < 2 and re.search(r"\bplayers\b", claim, re.I)):
             continue
         accepted.append({**row, "topic_type": topic_type, "title": row["on_screen_text"],
-                         "structure_label": GENERATED_LABELS_ZH.get(row["pattern_id"], row["on_screen_text"]),
+                         "structure_label": HOOK_MECHANISMS[row["pattern_id"]]["label_zh"],
                          "opening_line": row["voiceover"], "first_three_seconds": row["first_shot"],
                          "payoff": event.get("angle_en") or event.get("angle") or "Explain the cited player decision."})
     if not accepted:
@@ -213,9 +250,11 @@ def generate_hooks(game, event, topic_type):
         'Independently review each English short-video opening against only its specifically cited source posts. '
         'Reject unsupported facts, release status, reward or deadline claims, invented opposition, and a first shot '
         'that cannot be made from official footage, user-owned footage, or original text. '
+        'Also reject an opening if its mechanism applies_when or required slots are not met by its cited posts. '
         'Check that the proposed storyboard can answer the opening. '
         'Return JSON {"reviews":[{"pattern_id":"","supported":true,"reason":""}]}.',
-        {"topic": event.get("title_zh") or event.get("title"), "evidence": evidence, "hooks": accepted})
+        {"topic": event.get("title_zh") or event.get("title"), "evidence": evidence,
+         "mechanisms": patterns, "hooks": accepted})
     decisions = {row.get("pattern_id"): row.get("supported") is True
                  for row in review.get("reviews", []) if isinstance(row, dict)}
     accepted = [row for row in accepted if decisions.get(row["pattern_id"]) is True]
@@ -226,3 +265,48 @@ def generate_hooks(game, event, topic_type):
 
 def selected_preset(game, references, prefer_preset=False, *, selected=None):
     return selected if selected and (prefer_preset or not references) else None
+
+
+def revise_hook(event, proposal, *, on_screen_text=None, voiceover=None, first_shot=None, style=None):
+    """Rewrite or accept an edited opening only when its cited posts support it."""
+    evidence = [{"id": row["id"], "quote": row.get("quote") or row.get("text", ""),
+                 "url": row.get("url", "")}
+                for row in event.get("evidence", []) if row.get("id") in proposal.get("evidence_ids", [])]
+    if not evidence:
+        raise ValueError("Hook revision requires its original cited posts")
+    candidate = {**proposal}
+    if style:
+        answer = chat(
+            'Rewrite this English opening in the requested style while keeping its hook mechanism and cited facts. '
+            'Return JSON with on_screen_text, voiceover, first_shot and faithful Simplified Chinese translations '
+            'on_screen_text_zh, voiceover_zh, first_shot_zh. Keep each English text line under 10 words. '
+            'The on-screen text and voiceover must complement, not repeat, each other. '
+            'Do not add unsupported facts, counts, deadlines, footage, or player consensus.',
+            {"opening": proposal, "style": style, "evidence": evidence})
+        candidate.update({key: answer.get(key) for key in (
+            "on_screen_text", "voiceover", "first_shot", "on_screen_text_zh", "voiceover_zh", "first_shot_zh")})
+    else:
+        candidate.update({"on_screen_text": on_screen_text, "voiceover": voiceover,
+                          "first_shot": first_shot})
+    fields = [candidate.get(key) for key in ("on_screen_text", "voiceover", "first_shot")]
+    if any(not isinstance(value, str) or not value.strip() for value in fields):
+        raise ValueError("Complete all three opening fields before continuing")
+    if (any(re.search(r"[\u3400-\u9fff]", value) for value in fields[:2])
+            or any(len(value.split()) > 10 for value in fields[:2])
+            or re.sub(r"\W+", "", fields[0].casefold()) == re.sub(r"\W+", "", fields[1].casefold())):
+        raise ValueError("The English on-screen text and voiceover must differ and stay under ten words")
+    verdict = chat(
+        'Check this short-video opening against only the cited posts. Reject unsupported details, exaggerated '
+        'player consensus, footage not established by the sources, or a promise the rest of the topic cannot answer. '
+        'If approved, translate all three fields faithfully into Simplified Chinese. '
+        'Return JSON {"supported":true,"reason":"","on_screen_text_zh":"","voiceover_zh":"","first_shot_zh":""}.',
+        {"topic": event.get("title_zh") or event.get("title"), "opening": fields, "evidence": evidence})
+    if verdict.get("supported") is not True:
+        raise ValueError("Edited hook was not supported by the cited posts")
+    for key in ("on_screen_text_zh", "voiceover_zh", "first_shot_zh"):
+        if not isinstance(verdict.get(key), str) or not re.search(r"[\u3400-\u9fff]", verdict[key]):
+            raise ValueError("The edited hook is missing a Chinese translation")
+        candidate[key] = verdict[key]
+    candidate.update({"title": fields[0], "opening_line": fields[1], "first_three_seconds": fields[2],
+                      "source_kind": "edited_verified"})
+    return candidate
