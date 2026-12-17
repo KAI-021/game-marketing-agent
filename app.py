@@ -432,7 +432,10 @@ elif node == "hooks":
             kind = st.selectbox(t("Topic type"), list(TYPE_LABELS),
                                 index=list(TYPE_LABELS).index(infer_type(topic)),
                                 format_func=lambda item: t(TYPE_LABELS[item]), key=f"hook-type-{game}")
-            if state.get("hook_options_type") != kind:
+            hook_topic_key = sha(json.dumps({"game": game, "title": topic.get("title"),
+                                             "evidence_ids": [row.get("id") for row in topic.get("evidence", [])]},
+                                            sort_keys=True, ensure_ascii=False).encode())
+            if state.get("hook_options_type") != kind or state.get("hook_options_topic") != hook_topic_key:
                 state.pop("hook_options", None)
                 state.pop("chosen_hook", None)
             st.caption(t("Available structures: {names}", names=" · ".join(t(row[1]) for row in PATTERNS[kind])))
@@ -440,6 +443,7 @@ elif node == "hooks":
                 try:
                     state["hook_options"] = step(state, "Hook writer", lambda: generate_hooks(game, topic, kind))
                     state["hook_options_type"] = kind
+                    state["hook_options_topic"] = hook_topic_key
                     state.pop("chosen_hook", None)
                 except ValueError as exc:
                     if str(exc) in {"No opening passed the independent evidence check",
@@ -449,7 +453,9 @@ elif node == "hooks":
                         report_error(exc)
                 except (KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
-            options = [*default_hooks(game, topic, kind), *state.get("hook_options", [])]
+            generated = [row for row in state.get("hook_options", [])
+                         if all(row.get(field) for field in ("on_screen_text_zh", "voiceover_zh", "first_shot_zh"))]
+            options = [*default_hooks(game, topic, kind), *generated]
             if options:
                 selected_hook = (st.radio(t("Choose an opening"), range(len(options)),
                                           format_func=lambda i: options[i].get("structure_label") or options[i]["on_screen_text"],

@@ -12,6 +12,12 @@ PATTERNS = {
     "other": [("topic-question", "What's happening with X?", "Verified footage or original text graphic")],
 }
 TYPE_LABELS = {"pull": "Character pulls", "change": "Version change", "story": "Story or CG", "reward": "Event rewards", "debate": "Community debate", "other": "Other"}
+GENERATED_LABELS_ZH = {
+    "pull-choice": "抽卡取舍", "pull-value": "资源价值", "change-impact": "改动影响",
+    "change-question": "改动提问", "story-detail": "剧情细节", "story-question": "玩家疑问",
+    "reward-window": "领取提醒", "reward-explain": "领取方式", "debate-split": "双方观点",
+    "debate-question": "社区讨论", "topic-question": "核心提问",
+}
 
 
 def hook_subject(game, event):
@@ -193,7 +199,12 @@ def generate_hooks(game, event, topic_type):
                 or re.sub(r"\W+", "", fields[0].casefold()) == re.sub(r"\W+", "", fields[1].casefold())
                 or any(re.search(r"[\u3400-\u9fff]", value) for value in fields[:2])):
             continue
+        claim = " ".join(fields[:2])
+        if (re.search(r"\b(?:everyone|all fans|endlessly|constantly|viral)\b", claim, re.I)
+                or len(ids) < 2 and re.search(r"\bplayers\b", claim, re.I)):
+            continue
         accepted.append({**row, "topic_type": topic_type, "title": row["on_screen_text"],
+                         "structure_label": GENERATED_LABELS_ZH.get(row["pattern_id"], row["on_screen_text"]),
                          "opening_line": row["voiceover"], "first_three_seconds": row["first_shot"],
                          "payoff": event.get("angle_en") or event.get("angle") or "Explain the cited player decision."})
     if not accepted:
