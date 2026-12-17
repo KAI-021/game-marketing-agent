@@ -179,10 +179,7 @@ def render_topic_review(event, trend, formatter=None):
         if event.get("player_speculation"):
             st.warning(t("Player speculation · unverified"))
         if brief := event.get("video_brief"):
-            st.markdown(f"**{t('Video hook')}** · {brief['hook']}")
-            for label, key in (("Video format", "format"), ("Target audience", "audience"),
-                               ("Footage lead", "footage"), ("Why now", "why_now")):
-                field(t(label), brief[key])
+            field(t("Why now"), brief["why_now"])
             with st.expander(t("Brief evidence")):
                 for row in brief["references"]:
                     st.text(f"{row['number']}. {row['quote']}")

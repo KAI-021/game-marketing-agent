@@ -14,9 +14,43 @@ PATTERNS = {
 TYPE_LABELS = {"pull": "Character pulls", "change": "Version change", "story": "Story or CG", "reward": "Event rewards", "debate": "Community debate", "other": "Other"}
 
 
+def default_hooks(event, topic_type):
+    """Immediate, source-linked editorial fallbacks; no performance claim or model call."""
+    if topic_type not in PATTERNS:
+        return []
+    evidence_ids = [row["id"] for row in event.get("evidence", []) if row.get("id") is not None][:3]
+    if not evidence_ids:
+        return []
+    title = re.sub(r"[^A-Za-z0-9 .'-]", " ", event.get("title") or "").strip()
+    title = re.sub(r"\b(?:character discussion|player discussion|community feedback|version overview)\b",
+                   "", title, flags=re.I).strip(" :-") or title
+    words = title.split()
+    subject = " ".join(words[:4]).rstrip(".,:;-") if words else "This topic"
+    subject = subject or "This topic"
+    endings = {
+        "pull": ("Pull or save?", "Pull or save?", "Two character or banner names as original text graphics"),
+        "change": ("What changed?", "What changed for players?", "A cited notice or original before and after graphic"),
+        "story": ("What did you miss?", "What did players notice?", "A cited official scene or original text graphic"),
+        "reward": ("What can you claim?", "What can players claim?", "A cited reward notice or original text graphic"),
+        "debate": ("Why the debate?", "Why are players discussing it?", "Attributed player comments as original text graphics"),
+        "other": ("What matters here?", "Why does this matter now?", "A cited source excerpt as an original text graphic"),
+    }
+    screen_end, voice_end, shot = endings[topic_type]
+    # Leave enough room for a specific subject inside the spoken three-second opening.
+    subject = " ".join(subject.split()[:max(1, 9 - len(voice_end.split()))])
+    screen = f"{subject}: {screen_end}"
+    voice = f"{subject}: {voice_end}"
+    return [{"pattern_id": f"default-{topic_type}", "topic_type": topic_type,
+             "on_screen_text": screen, "voiceover": voice, "first_shot": shot,
+             "evidence_ids": evidence_ids, "title": screen, "opening_line": voice,
+             "first_three_seconds": shot,
+             "payoff": event.get("angle") or "Explain the cited player question.",
+             "source_kind": "editorial_default"}]
+
+
 def infer_type(event):
     lane = str(event.get("editorial_lane") or event.get("lane") or "").lower()
-    title = f"{event.get('title', '')} {event.get('title_zh', '')} {event.get('angle_zh', '')}".lower()
+    title = f"{event.get('title', '')} {event.get('title_zh', '')} {event.get('angle', '')} {event.get('angle_zh', '')}".lower()
     if lane == "decision" or re.search(r"抽卡|卡池|原石|pull|banner|primogem", title):
         return "pull"
     if re.search(r"补偿|奖励|福利|兑换码|reward|redeem|free", title):

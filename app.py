@@ -17,7 +17,7 @@ from agent_board import AGENTS, workflow_graph
 from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
-from hook_patterns import PATTERNS, TYPE_LABELS, generate_hooks, infer_type, selected_preset
+from hook_patterns import PATTERNS, TYPE_LABELS, default_hooks, generate_hooks, infer_type, selected_preset
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
 from media_workspace import show as show_media_library, upload_source
 from quality import summarize
@@ -428,7 +428,7 @@ elif node == "hooks":
     if topic:
         with st.container(key="default-hook", border=True):
             st.subheader(t("Opening hook"))
-            st.caption(t("Choose a sourced opening before drafting the storyboard. Experience patterns are unvalidated fallbacks."))
+            st.caption(t("A source-linked default is ready. Generate more options if needed; default structures are not performance-validated."))
             kind = st.selectbox(t("Topic type"), list(TYPE_LABELS),
                                 index=list(TYPE_LABELS).index(infer_type(topic)),
                                 format_func=lambda item: t(TYPE_LABELS[item]), key=f"hook-type-{game}")
@@ -443,12 +443,14 @@ elif node == "hooks":
                     state.pop("chosen_hook", None)
                 except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
-            options = state.get("hook_options", [])
+            options = [*default_hooks(topic, kind), *state.get("hook_options", [])]
             if options:
                 selected_hook = st.radio(t("Choose an opening"), range(len(options)),
                                          format_func=lambda i: options[i]["on_screen_text"],
-                                         key=f"selected-hook-{game}")
+                                         key=f"selected-hook-{game}-{kind}-{sha(topic['title'].encode())[:8]}")
                 proposal = options[selected_hook]
+                if proposal.get("source_kind") == "editorial_default":
+                    st.caption(t("Editorial default · source-linked, performance not verified"))
                 st.markdown(f"**{t('On-screen text')}** · {proposal['on_screen_text']}")
                 st.markdown(f"**{t('First line')}** · {proposal['voiceover']}")
                 st.markdown(f"**{t('First shot')}** · {proposal['first_shot']}")
