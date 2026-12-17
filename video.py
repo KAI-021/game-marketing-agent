@@ -16,7 +16,28 @@ from PIL import Image, ImageDraw, ImageFont
 from pipeline import ai_provider, chat, http
 
 
-MAX_SCRIPT_ATTEMPTS = 2
+MAX_SCRIPT_ATTEMPTS = 3
+
+
+def play_concept(event, hook_preset):
+    """Give the writer a playable idea, not a list of facts to recite."""
+    topic = (hook_preset or {}).get("topic_type", "")
+    if topic == "debate":
+        return "Show the actual choice or gameplay moment first; use sourced opposing opinions only after viewers understand it."
+    if topic == "character":
+        return ("Sell the character experience: show the character in action, demonstrate one verified ability or "
+                "decision in real gameplay, show its visible payoff, then invite the viewer to try it. "
+                "If ability footage or evidence is missing, request that footage rather than inventing an ability.")
+    if topic == "story":
+        return ("Sell the story experience: open on a verified character action or visual detail, show the scene that "
+                "raises a question, reveal only what the evidence supports, then invite the viewer to discover the rest in game. "
+                "Do not summarize the plot or invent a playable choice.")
+    return ("Sell the event experience: open on the most appealing verified in-game sight or reward; show the viewer "
+            "entering or exploring the event space; show a second distinct thing they can actually see or do; "
+            "show the verified reward or choice in the game UI; end with a concrete invitation to enter, explore, "
+            "or choose. If an action is not documented, recommend the exact gameplay recording needed instead of inventing it. "
+            "For the Identity V Christmas public map, favor the snowy market and in-game map exploration over "
+            "dates, announcement screenshots, or player-comment reactions. The two B-tier event costumes are a choice of one, not two rewards to claim.")
 
 
 def checked_storyboard(result, evidence_ids, reference_ids):
@@ -94,6 +115,7 @@ def draft(event, references, assets, *, hook_preset=None):
                        for index, reference in enumerate(references, 1)],
         "asset_tags": assets,
         "hook_template": hook_preset,
+        "play_concept": play_concept(event, hook_preset),
     }
     evidence_ids = {post["id"] for post in event["evidence"]}
     reference_ids = {reference["structure_id"] for reference in context["references"]}
@@ -104,6 +126,14 @@ def draft(event, references, assets, *, hook_preset=None):
     for attempt in range(1, MAX_SCRIPT_ATTEMPTS + 1):
         try:
             proposed = chat(
+                'You are a game short-video creative director. Recommend a compelling reason to enter and play, '
+                'then build the shots around that experience. Do not make an event recap or a report on reactions. '
+                'Follow play_concept as the creative arc, adapting each beat to verified facts and available footage. '
+                'For each shot, ask: what does the viewer get to see or do in the game, and why would that make them want to try it? '
+                'A source citation is internal fact provenance; it does NOT mean the source post should appear on screen. '
+                'Never turn a cited player comment into a screenshot, quote card, or narrated reaction in a promotional video. '
+                'Prefer short, inviting, second-person lines over dates, update summaries, official announcements, or audience polling. '
+                'If a source only reports anticipation, it does not establish a playable feature; use the official feature evidence instead. '
                 'You are writing an English game marketing short for the approved topic, not a news bulletin. '
                 'Speak to the viewer; do not narrate what is visibly on screen. '
                 'Lead with a concrete scene, character action, or reward, not the date or full event title. '
@@ -138,7 +168,8 @@ def draft(event, references, assets, *, hook_preset=None):
                 'Cite at least one supplied evidence ID per shot. Include a structure ID where a technique informed a shot. '
                 'If references is empty, structure_ids must be [] in every shot. '
                 'Otherwise use only the IDs listed in references, and leave a list empty when no technique applies. '
-                'Address all blocker feedback on a revision.',
+                'On revision, replace the underlying shot idea, not merely a few words. '
+                'Address all feedback by recommending a stronger playable scene and its actual recording instruction.',
                 {**context, "previous_draft": previous, "revision_feedback": feedback})
             proposed = checked_storyboard(proposed, evidence_ids, reference_ids)
             if hook_preset and hook_preset.get("evidence_ids"):
@@ -202,20 +233,20 @@ def check_script(scenes):
 
 
 def marketing_checks(scenes):
-    """Catch obvious news-card and thin-sample phrasing before model review."""
+    """Send a news-style draft back with a concrete creative direction."""
     issues = []
     cards = 0
     for scene in scenes:
         narration = scene["narration"]
         visual = scene["visual"]
-        if re.search(r"\b(?:players are excited|fans are excited|everyone is excited|not everyone is thrilled|event fatigue)\b", narration, re.I):
-            issues.append(f"Shot {scene['scene']} generalizes or promotes thin-sample player sentiment")
-        if re.search(r"\b(?:official (?:notice|announcement) says|according to the official|one (?:player|fan) (?:said|wrote|posted))\b", narration, re.I):
-            issues.append(f"Shot {scene['scene']} sounds like a news report; rewrite for the viewer")
-        if re.search(r"\b(?:announcement|notice|quote|text card|screenshot)\b", visual, re.I):
+        if re.search(r"\b(?:players?|fans?|reactions?|comments?)\b", narration, re.I):
+            issues.append(f"Shot {scene['scene']}: replace commentary about players with a verified in-game action, visual, or reward that the viewer can experience")
+        if re.search(r"\b(?:update adds|official (?:notice|announcement)|according to|event starts|goes live|limited-time public map called)\b", narration, re.I):
+            issues.append(f"Shot {scene['scene']}: replace announcement language with an invitation to explore the actual feature")
+        if re.search(r"\b(?:player (?:post|comment|reaction)|comment screenshot|quote card|screenshot of (?:a )?(?:post|comment)|announcement|notice|text card)\b", visual, re.I):
             cards += 1
     if cards > 1:
-        issues.append("A promotional short may use at most one announcement or quote card")
+        issues.append("Replace the source screenshots with in-game footage or the relevant game UI; citations stay in the production notes")
     return issues
 
 
