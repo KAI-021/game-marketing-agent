@@ -1,7 +1,7 @@
 """Evidence-bound hook patterns shared by both games."""
 import re
 
-from pipeline import chat
+from pipeline import GAMES, chat
 
 PATTERNS = {
     "pull": [("pull-choice", "Pull A, or save for B?", "Two verified banner characters side by side"), ("pull-value", "Is A worth your pulls?", "Character and pull currency")],
@@ -14,19 +14,32 @@ PATTERNS = {
 TYPE_LABELS = {"pull": "Character pulls", "change": "Version change", "story": "Story or CG", "reward": "Event rewards", "debate": "Community debate", "other": "Other"}
 
 
-def default_hooks(event, topic_type):
+def hook_subject(game, event):
+    config = GAMES.get(game, {})
+    title_pair = f"{event.get('title', '')} {event.get('title_zh', '')}".casefold()
+    for name, aliases in [*config.get("event_aliases", {}).items(), *config.get("entity_aliases", {}).items()]:
+        if any(alias.casefold() in title_pair for alias in [name, *aliases]):
+            english = next((alias for alias in aliases if alias.isascii() and re.search(r"[A-Za-z]{3}", alias)), None)
+            if english:
+                return english, name
+    title = re.sub(r"[^A-Za-z0-9 .'-]", " ", event.get("title") or "").strip()
+    title = re.sub(r"\b(?:character discussion|player discussion|community feedback|version overview)\b",
+                   "", title, flags=re.I).strip(" :-") or title
+    words = title.split()
+    subject = " ".join(words[:4]).rstrip(".,:;-")
+    if not re.search(r"[A-Za-z]{3}", subject):
+        subject = GAMES.get(game, {}).get("name", "Game update")
+    return subject, event.get("title_zh") or subject
+
+
+def default_hooks(game, event, topic_type):
     """Immediate, source-linked editorial fallbacks; no performance claim or model call."""
     if topic_type not in PATTERNS:
         return []
     evidence_ids = [row["id"] for row in event.get("evidence", []) if row.get("id") is not None][:3]
     if not evidence_ids:
         return []
-    title = re.sub(r"[^A-Za-z0-9 .'-]", " ", event.get("title") or "").strip()
-    title = re.sub(r"\b(?:character discussion|player discussion|community feedback|version overview)\b",
-                   "", title, flags=re.I).strip(" :-") or title
-    words = title.split()
-    subject = " ".join(words[:4]).rstrip(".,:;-") if words else "This topic"
-    subject = subject or "This topic"
+    subject, subject_zh = hook_subject(game, event)
     endings = {
         "pull": ("Pull or save?", "Pull or save?", "Two character or banner names as original text graphics"),
         "change": ("What changed?", "What changed for players?", "A cited notice or original before and after graphic"),
@@ -36,6 +49,10 @@ def default_hooks(event, topic_type):
         "other": ("What matters here?", "Why does this matter now?", "A cited source excerpt as an original text graphic"),
     }
     screen_end, voice_end, shot = endings[topic_type]
+    if game == "identityv" and event.get("recommendation_family") == "identityv:分歧点" and topic_type == "story":
+        screen_end = "What happens in-game?"
+        voice_end = "What happens in-game?"
+        shot = "Original title card naming Point of Divergence"
     # Leave enough room for a specific subject inside the spoken three-second opening.
     subject = " ".join(subject.split()[:max(1, 9 - len(voice_end.split()))])
     screen = f"{subject}: {screen_end}"
@@ -45,6 +62,10 @@ def default_hooks(event, topic_type):
              "evidence_ids": evidence_ids, "title": screen, "opening_line": voice,
              "first_three_seconds": shot,
              "payoff": event.get("angle") or "Explain the cited player question.",
+             "meaning_zh": f"{subject_zh}：" + ("游戏内剧情讲了什么？" if game == "identityv" and
+                            event.get("recommendation_family") == "identityv:分歧点" else {
+                                "pull": "抽还是攒？", "change": "改了什么？", "story": "有哪些值得注意的细节？",
+                                "reward": "能领到什么？", "debate": "玩家争论什么？", "other": "为什么值得关注？"}[topic_type]),
              "source_kind": "editorial_default"}]
 
 

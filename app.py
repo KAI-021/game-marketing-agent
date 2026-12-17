@@ -435,7 +435,7 @@ elif node == "hooks":
             if state.get("hook_options_type") != kind:
                 state.pop("hook_options", None)
                 state.pop("chosen_hook", None)
-            st.caption(t("Available structures: {names}", names=" · ".join(row[1] for row in PATTERNS[kind])))
+            st.caption(t("Available structures: {names}", names=" · ".join(t(row[1]) for row in PATTERNS[kind])))
             if st.button(t("Generate evidence-based hooks"), type="primary", key=f"generate-hooks-{game}"):
                 try:
                     state["hook_options"] = step(state, "Hook writer", lambda: generate_hooks(game, topic, kind))
@@ -443,7 +443,7 @@ elif node == "hooks":
                     state.pop("chosen_hook", None)
                 except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
-            options = [*default_hooks(topic, kind), *state.get("hook_options", [])]
+            options = [*default_hooks(game, topic, kind), *state.get("hook_options", [])]
             if options:
                 selected_hook = st.radio(t("Choose an opening"), range(len(options)),
                                          format_func=lambda i: options[i]["on_screen_text"],
@@ -451,9 +451,11 @@ elif node == "hooks":
                 proposal = options[selected_hook]
                 if proposal.get("source_kind") == "editorial_default":
                     st.caption(t("Editorial default · source-linked, performance not verified"))
+                if proposal.get("meaning_zh") and st.session_state.get("interface-language") == "zh":
+                    st.caption(t("Chinese meaning · {meaning}", meaning=proposal["meaning_zh"]))
                 st.markdown(f"**{t('On-screen text')}** · {proposal['on_screen_text']}")
                 st.markdown(f"**{t('First line')}** · {proposal['voiceover']}")
-                st.markdown(f"**{t('First shot')}** · {proposal['first_shot']}")
+                st.markdown(f"**{t('First shot')}** · {t(proposal['first_shot'])}")
                 st.caption(t("Source post IDs: {ids}", ids=", ".join(map(str, proposal["evidence_ids"]))))
                 if st.button(t("Use this hook and open Script Writer"), type="primary", key=f"choose-hook-{game}"):
                     state["chosen_hook"] = proposal
