@@ -554,37 +554,38 @@ elif node == "hooks":
                     state["chosen_hook"] = proposal
                     st.session_state["workflow_node"] = "writer"
                     st.rerun()
-    st.subheader(t("Find three related short-video covers"))
-    st.caption(t("Rank recent related YouTube videos by views per day, then analyze their covers in one model call. Views do not prove the cover caused performance."))
-    if st.button(t("Find and analyze three covers"), key=f"find-covers-{game}"):
-        try:
-            with st.spinner(t("Finding related videos and analyzing covers")):
-                videos = find_three(game, topic)
-                breakdowns = analyze_covers(videos) if videos else {}
-            state["cover_benchmarks"] = {"topic_key": hook_topic_key, "videos": videos,
-                                         "breakdowns": breakdowns}
-        except (ValueError, KeyError, TypeError, AttributeError, OSError, requests.RequestException) as exc:
-            report_error(exc)
-    cover_result = state.get("cover_benchmarks", {})
-    if cover_result.get("topic_key") == hook_topic_key:
-        if not cover_result.get("videos"):
-            st.info(t("No matching short videos were found in this search window."))
-        for video in cover_result.get("videos", []):
-            details = cover_result.get("breakdowns", {}).get(video["id"], {})
-            with st.container(border=True):
-                st.image(video["thumbnail"], width=320)
-                st.markdown(f"**[{video['title']}]({video['url']})**")
-                st.caption(t("Channel {channel} · {views} views · {daily} views/day · {seconds}s · collected {date}",
-                             channel=video["channel"], views=f"{video['views']:,}",
-                             daily=f"{video['views_per_day']:,}", seconds=video["duration"],
-                             date=video["collected_at"][:10]))
-                if details:
-                    st.write(t("Cover focal point: {value}", value=details.get("focal_point_zh", "")))
-                    st.write(t("Cover text: {value}", value=details.get("cover_text", "")))
-                    st.write(t("Attention mechanism: {value}", value=details.get("mechanism_zh", "")))
-                    st.write(t("Reusable design: {value}", value=details.get("reuse_zh", "")))
-                    if details.get("limits_zh"):
-                        st.caption(details["limits_zh"])
+    if topic:
+        st.subheader(t("Find three related short-video covers"))
+        st.caption(t("Rank recent related YouTube videos by views per day, then analyze their covers in one model call. Views do not prove the cover caused performance."))
+        if st.button(t("Find and analyze three covers"), key=f"find-covers-{game}"):
+            try:
+                with st.spinner(t("Finding related videos and analyzing covers")):
+                    videos = find_three(game, topic)
+                    breakdowns = analyze_covers(videos) if videos else {}
+                state["cover_benchmarks"] = {"topic_key": hook_topic_key, "videos": videos,
+                                             "breakdowns": breakdowns}
+            except (ValueError, KeyError, TypeError, AttributeError, OSError, requests.RequestException) as exc:
+                report_error(exc)
+        cover_result = state.get("cover_benchmarks") or {}
+        if cover_result.get("topic_key") == hook_topic_key:
+            if not cover_result.get("videos"):
+                st.info(t("No matching short videos were found in this search window."))
+            for video in cover_result.get("videos", []):
+                details = cover_result.get("breakdowns", {}).get(video["id"], {})
+                with st.container(border=True):
+                    st.image(video["thumbnail"], width=320)
+                    st.markdown(f"**[{video['title']}]({video['url']})**")
+                    st.caption(t("Channel {channel} · {views} views · {daily} views/day · {seconds}s · collected {date}",
+                                 channel=video["channel"], views=f"{video['views']:,}",
+                                 daily=f"{video['views_per_day']:,}", seconds=video["duration"],
+                                 date=video["collected_at"][:10]))
+                    if details:
+                        st.write(t("Cover focal point: {value}", value=details.get("focal_point_zh", "")))
+                        st.write(t("Cover text: {value}", value=details.get("cover_text", "")))
+                        st.write(t("Attention mechanism: {value}", value=details.get("mechanism_zh", "")))
+                        st.write(t("Reusable design: {value}", value=details.get("reuse_zh", "")))
+                        if details.get("limits_zh"):
+                            st.caption(details["limits_zh"])
     st.subheader(t("Analyze a reference video"))
     files = st.file_uploader(t("Reference videos for analysis"), type=["mp4", "mov", "mkv", "webm"],
                              accept_multiple_files=True, key=f"reference-{game}")
