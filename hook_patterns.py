@@ -5,6 +5,7 @@ import re
 from pipeline import GAMES, chat
 
 PATTERNS = {
+    "character": [],
     "pull": [("pull-choice", "Pull A, or save for B?", "Two verified banner characters side by side"), ("pull-value", "Is A worth your pulls?", "Character and pull currency")],
     "change": [("change-impact", "Your X just changed.", "Verified before-and-after gameplay"), ("change-question", "What changed for X?", "Official notice beside gameplay")],
     "story": [("story-detail", "Did you catch this X detail?", "Zoom into a verified official CG frame"), ("story-question", "Why are players revisiting X?", "Official scene then sourced player reactions")],
@@ -12,7 +13,7 @@ PATTERNS = {
     "debate": [("debate-split", "Players are split on X.", "Two sourced opposing comments"), ("debate-question", "What are players saying about X?", "Representative attributed comments")],
     "other": [("topic-question", "What's happening with X?", "Verified footage or original text graphic")],
 }
-TYPE_LABELS = {"pull": "Character pulls", "change": "Version change", "story": "Story or CG", "reward": "Event rewards", "debate": "Community debate", "other": "Other"}
+TYPE_LABELS = {"character": "New character", "pull": "Character pulls", "change": "Version change", "story": "Story or CG", "reward": "Event rewards", "debate": "Community debate", "other": "Other"}
 GENERATED_LABELS_ZH = {
     "pull-choice": "抽卡取舍", "pull-value": "资源价值", "change-impact": "改动影响",
     "change-question": "改动提问", "story-detail": "剧情细节", "story-question": "玩家疑问",
@@ -74,6 +75,7 @@ HOOK_MECHANISMS = {
               "visual": "Display two attributed opposing quotes"},
 }
 MECHANISMS_BY_TYPE = {
+    "character": ("detail", "contrast", "result_first"),
     "pull": ("dilemma", "result_first", "detail"),
     "change": ("before_after", "result_first", "contrast"),
     "story": ("detail", "contrast", "result_first"),
@@ -129,102 +131,7 @@ def default_hooks(game, event, topic_type):
                  "payoff": event.get("angle") or "Explain the cited event details.",
                  "source_kind": "editorial_official"}
                 for ident, label, screen, voice, shot, screen_zh, voice_zh, shot_zh, ids in proposals]
-    if topic_type == "reward":
-        return []
-    subject, subject_zh = hook_subject(game, event)
-    variants = {
-        "pull": [
-            ("decision", "抽卡决策", "Pull or save?", "What does this banner offer?", "Character name beside a cited banner or original text card"),
-            ("value", "资源价值", "Worth your pulls?", "Here's what to check before deciding.", "A cited character detail beside a pull-currency graphic"),
-            ("question", "玩家疑问", "Before you pull", "What are players asking about this character?", "An attributed player question on an original text card"),
-        ],
-        "change": [
-            ("impact", "影响提问", "What changed?", "How could this affect your next match?", "A cited update notice beside original gameplay labels"),
-            ("source", "公告核查", "Check the update", "What does the official notice actually say?", "Highlighted text from a cited update notice"),
-            ("decision", "行动提示", "Before you play", "Which update detail should you check first?", "One cited update detail as an original text graphic"),
-        ],
-        "story": [
-            ("question", "剧情提问", "The in-game story", "What actually happens in-game?", "A cited in-game scene or an original title card"),
-            ("detail", "细节悬念", "One story detail", "Did you catch this moment?", "A cited scene detail enlarged on screen"),
-            ("source", "证据拆解", "What the story shows", "Let's separate what we see from guesses.", "Two original text cards: shown and unconfirmed"),
-        ],
-        "reward": [
-            ("claim", "领取方式", "What can you claim?", "Where do you find the official details?", "A cited reward notice or original text card"),
-            ("check", "条件核查", "Check the reward", "What do the claim conditions say?", "Highlighted conditions from a cited notice"),
-            ("value", "福利盘点", "Reward roundup", "Which listed reward matters to you?", "Cited reward names on an original text graphic"),
-        ],
-        "debate": [
-            ("question", "争议提问", "The player question", "What are people actually discussing?", "An attributed player comment as an original text card"),
-            ("context", "原话还原", "Read the discussion", "What's the context behind this comment?", "A cited comment with its surrounding source context"),
-            ("evidence", "证据核查", "Claim or fact?", "Which points can we verify?", "Original text cards separating cited claims from verified details"),
-        ],
-        "other": [
-            ("question", "核心提问", "The key question", "Why does this matter to players?", "A cited source excerpt as an original text card"),
-            ("context", "背景速览", "What happened?", "Here's the context from the source.", "A cited source excerpt with a simple timeline graphic"),
-            ("evidence", "原帖拆解", "From the source", "What does the original post actually show?", "One highlighted passage from a cited source"),
-        ],
-    }
-    if game == "identityv" and event.get("recommendation_family") == "identityv:分歧点" and topic_type == "story":
-        variants["story"] = [
-            ("question", "剧情提问", "The in-game story", "What actually happens in-game?", "Original title card naming Point of Divergence"),
-            ("detail", "细节悬念", "A story detail", "Which moment deserves a closer look?", "A cited in-game scene or attributed player quote"),
-            ("source", "证据拆解", "Story or speculation?", "Let's check what the game actually shows.", "Two original text cards: in-game evidence and unconfirmed claims"),
-        ]
-    translations = {
-        "pull": {
-            "decision": ("抽还是攒？", "这个卡池能带来什么？", "角色名称与有出处的卡池画面或原创文字卡并排"),
-            "value": ("值得投入抽卡资源吗？", "决定之前，先看哪些信息？", "有出处的角色细节与抽卡资源图示并排"),
-            "question": ("抽卡之前", "玩家对这个角色有哪些疑问？", "用原创文字卡展示注明来源的玩家提问"),
-        },
-        "change": {
-            "impact": ("改了什么？", "这可能怎样影响下一局？", "有出处的更新公告与原创玩法标注并排"),
-            "source": ("核对更新内容", "官方公告到底写了什么？", "突出显示有出处的更新公告文字"),
-            "decision": ("开玩之前", "应该先看哪项更新细节？", "用原创文字卡展示一项有出处的更新细节"),
-        },
-        "story": {
-            "question": ("游戏内剧情", "游戏里究竟发生了什么？", "有出处的游戏内画面或原创标题卡"),
-            "detail": ("一个剧情细节", "你注意到这个瞬间了吗？", "放大展示有出处的剧情画面细节"),
-            "source": ("剧情实际呈现了什么？", "把已呈现的内容和猜测分开看。", "两张原创文字卡：已呈现内容与未经证实的猜测"),
-        },
-        "reward": {
-            "claim": ("可以领什么？", "官方的领取详情在哪里？", "有出处的奖励公告或原创文字卡"),
-            "check": ("核对奖励", "领取条件具体怎么写？", "突出显示有出处的公告领取条件"),
-            "value": ("奖励速览", "列出的奖励里你最关注哪项？", "用原创文字卡展示有出处的奖励名称"),
-        },
-        "debate": {
-            "question": ("玩家在问什么？", "大家实际在讨论什么？", "用原创文字卡展示注明来源的玩家评论"),
-            "context": ("看清讨论原话", "这条评论的上下文是什么？", "有出处的评论及其上下文"),
-            "evidence": ("说法还是事实？", "哪些观点能核实？", "原创文字卡区分有出处的说法与已核实细节"),
-        },
-        "other": {
-            "question": ("关键问题", "这件事与玩家有什么关系？", "用原创文字卡展示有出处的原文摘录"),
-            "context": ("发生了什么？", "先看原文交代的背景。", "有出处的原文摘录与简明时间线"),
-            "evidence": ("从原文出发", "原帖到底展示了什么？", "突出显示有出处的原文段落"),
-        },
-    }
-    if game == "identityv" and event.get("recommendation_family") == "identityv:分歧点" and topic_type == "story":
-        translations["story"] = {
-            "question": ("游戏内剧情", "游戏里究竟发生了什么？", "写明《分歧点》的原创标题卡"),
-            "detail": ("一个剧情细节", "哪个瞬间值得仔细看？", "有出处的游戏内画面或注明来源的玩家原话"),
-            "source": ("剧情还是猜测？", "核对游戏里实际呈现的内容。", "两张原创文字卡：游戏内证据与未经证实的说法"),
-        }
-    hooks = []
-    for ident, label, screen_end, voice_end, shot in variants[topic_type]:
-        screen_zh, voice_zh, shot_zh = translations[topic_type][ident]
-        screen = f"{subject}: {screen_end}"
-        named_voice = f"{subject}: {voice_end}"
-        voice = voice_end if topic_type == "story" or len(named_voice.split()) > 9 else named_voice
-        if voice == named_voice:
-            voice_zh = f"{subject_zh}：{voice_zh}"
-        hooks.append({"pattern_id": f"default-{topic_type}-{ident}", "structure_label": label,
-                      "topic_type": topic_type, "on_screen_text": screen, "voiceover": voice,
-                      "first_shot": shot, "on_screen_text_zh": f"{subject_zh}：{screen_zh}",
-                      "voiceover_zh": voice_zh, "first_shot_zh": shot_zh,
-                      "evidence_ids": evidence_ids, "title": screen,
-                      "opening_line": voice, "first_three_seconds": shot,
-                      "payoff": event.get("angle") or "Explain the cited player question.",
-                      "meaning_zh": f"{subject_zh} · {label}", "source_kind": "editorial_default"})
-    return hooks
+    return []
 
 
 def infer_type(event):
@@ -232,6 +139,8 @@ def infer_type(event):
     title = f"{event.get('title', '')} {event.get('title_zh', '')} {event.get('angle', '')} {event.get('angle_zh', '')}".lower()
     if lane == "decision" or re.search(r"抽卡|卡池|原石|pull|banner|primogem", title):
         return "pull"
+    if re.search(r"新角色|角色预告|角色演示|新监管者|新求生者|new character|character demo|new survivor|new hunter", title):
+        return "character"
     if re.search(r"补偿|奖励|福利|兑换码|圣诞活动|christmas event|reward|redeem|free", title):
         return "reward"
     if lane == "story" or re.search(r"剧情|预告|主线|魔神任务|cg|story|trailer", title):
@@ -258,7 +167,9 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
         raise ValueError("Unknown hook topic type")
     if not topic_type_eligible(event, topic_type):
         raise ValueError("No cited banner or pull decision supports this topic type")
-    evidence = [{"id": row["id"], "quote": row.get("quote") or row.get("text", ""), "url": row.get("url", "")}
+    evidence = [{"id": row["id"], "quote": row.get("quote") or row.get("text", ""),
+                 "url": row.get("url", ""), "source_type": row.get("source_type", "player"),
+                 "official_video_title": row.get("video_title") if row.get("video_channel_kind") != "discovered" else None}
                 for row in event.get("evidence", []) if row.get("id") is not None][:20]
     if not evidence:
         raise ValueError("Hook generation requires cited source posts")
@@ -266,16 +177,22 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
     result = chat(
         'Write opening proposals for an English short about the approved game topic. Use only supplied posts for facts. '
         'Choose up to three distinct applicable mechanisms. Check applies_when against evidence before writing. '
+        'First extract the named character, specific action, scene, reward, change, player concern, and official notice facts that actually appear. '
+        'For a new character, center a cited ability, role, visual action, or player question; do not assume a banner exists. '
+        'For story or CG, center a cited character action, object, conflict, or identifiable scene; do not imply a promotional video is in-game story. '
+        'An official video title provides context, but a player comment under it cannot establish an official fact. '
         'Fill slots only from cited evidence and rewrite naturally: preserve the mechanism, not a fixed sentence. '
         'Return one item for every supplied mechanism, even when skipped. Use skipped_reason_zh '
         'to explain in Simplified Chinese which specific evidence slot is missing. '
         'For applicable mechanisms return: pattern_id, on_screen_text, voiceover, first_shot, '
         'on_screen_text_zh, voiceover_zh, first_shot_zh, evidence_ids, skipped_reason. '
         'The three _zh fields must be faithful Simplified Chinese translations of the matching English fields. '
-        'Both English text fields must be at most 10 words and name a concrete person, event, decision, or change. '
+        'Both English text fields must be at most 10 words. At least one must name a concrete person, event, decision, or change, '
+        'and the other must add a supported specific detail or payoff. Reject generic prompts such as "what happened" or "did you notice" without an object. '
         'The on-screen text identifies the topic while voiceover adds a complementary question or payoff; do not repeat identical wording. '
         'Do not invent release status, rewards, dates, counts, official claims, or opposing sides. '
         'If evidence cannot fill a mechanism, set skipped_reason and leave text blank. '
+        'The first shot must say exactly what to record, crop, or show from a cited source; never use a generic "cited scene" instruction. '
         'Use cleared official footage, user footage, or original text graphics; never fabricate gameplay. '
         'Return JSON {"hooks":[{...}]}.',
         {"game": game, "topic": event.get("title_zh") or event.get("title"),
@@ -312,6 +229,9 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
                 or re.sub(r"\W+", "", fields[0].casefold()) == re.sub(r"\W+", "", fields[1].casefold())
                 or any(re.search(r"[\u3400-\u9fff]", value) for value in fields[:2])):
             failures.append({"pattern_id": ident, "stage": "format", "reason": "英文长度、语言或屏幕字与配音重复未通过检查。"})
+            continue
+        if re.search(r"\b(?:a cited scene|some footage|related gameplay|a player quote)\b", fields[2], re.I):
+            failures.append({"pattern_id": ident, "stage": "format", "reason": "首镜没有写清要展示哪一个具体画面或原帖段落。"})
             continue
         claim = " ".join(fields[:2])
         if (re.search(r"\b(?:everyone|all fans|endlessly|constantly|viral)\b", claim, re.I)
