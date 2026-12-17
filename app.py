@@ -17,7 +17,7 @@ from agent_board import AGENTS, workflow_graph
 from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
-from hook_presets import PATTERNS, TYPE_LABELS, generate_hooks, infer_type, selected_preset
+from hook_patterns import PATTERNS, TYPE_LABELS, generate_hooks, infer_type, selected_preset
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
 from media_workspace import show as show_media_library, upload_source
 from quality import summarize

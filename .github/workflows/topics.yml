@@ -19,6 +19,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
+      - name: Check application imports
+        run: |
+          python -m compileall -q .
+          python -c "from hook_patterns import PATTERNS, TYPE_LABELS, generate_hooks, infer_type, selected_preset; assert PATTERNS and TYPE_LABELS"
       - name: Refresh Genshin character names
         run: python refresh_genshin_names.py
         continue-on-error: true
