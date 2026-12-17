@@ -671,7 +671,7 @@ if node == "writer":
     draft = state.get("draft")
     if draft:
         if state.get("draft_is_previous"):
-            st.info("本次生成失败；下方仍是上一次的分镜，不是新生成的结果。")
+            st.info(t("Generation failed; the storyboard below is the previous draft."))
         if draft.get("blocked"):
             st.warning(t("This draft needs revision before filming or export."))
             for note in draft.get("review_notes") or draft.get("warnings", []):
@@ -772,6 +772,7 @@ if node == "review":
                            file_name="storyboard-and-recording-brief.md", mime="text/markdown")
         st.subheader(t("2. Upload production footage"))
         st.caption(t("Film or source the shots above. Upload the original clips and keep their credits with the files."))
+        st.info(t("Next: upload your gameplay clips, assign one clip to each shot, render a rough cut, then download the MP4."))
         upload_source(game, "production")
         with st.expander(t("Manage the media library")):
             show_media_library(game, allow_upload=False)
@@ -798,6 +799,8 @@ if node == "review":
         st.subheader(t("3. Match footage and make a rough cut"))
         if not library_clips:
             st.info(t("Upload production footage to check the visual matches."))
+        else:
+            st.caption(t("You can assign clips manually in the Media column below; automatic matching is optional."))
         if st.button(t("Check library footage against the storyboard"), key=f"visual-match-{game}",
                      disabled=not library_clips or bool(draft.get("blocked"))):
             try:
@@ -904,6 +907,8 @@ if node == "review":
                 reviewed = st.checkbox(t("I reviewed the visuals, subtitles, narration, evidence, and credits for this version."),
                                        key=f"review-{signature}")
                 if reviewed and all_approved:
+                    st.download_button(t("Download MP4"), state["preview"][1],
+                                       file_name="game-marketing-short.mp4", mime="video/mp4")
                     package = v.export_package(state["preview"][1], state["before"], current,
                                                draft["breakdown"], {row["asset"]: credits[row["asset"]]
                                                                   for row in current}, note, topic,

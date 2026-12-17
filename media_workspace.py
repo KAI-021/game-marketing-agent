@@ -23,11 +23,23 @@ def upload_source(game, location):
         for index, file in enumerate(files):
             key = f"{prefix}-{index}-{file.name}-{file.size}"
             with st.expander(file.name, expanded=index == 0):
-                title = st.text_input(t("Descriptive English title"), key=f"{key}-title")
+                title = st.text_input(t("Descriptive English title"),
+                                      value=file.name.rsplit(".", 1)[0].replace("_", " ").replace("-", " "),
+                                      key=f"{key}-title")
                 local = st.checkbox(t("Self-recorded footage"), key=f"{key}-local")
-                source = st.text_input(t("Original source URL"), key=f"{key}-source")
-                credit = st.text_input(t("Creator or publisher credit"), key=f"{key}-credit")
-                permission = st.text_input(t("Usage basis"), key=f"{key}-permission")
+                if local:
+                    st.session_state.setdefault(f"{key}-credit", "Uploader's own gameplay recording")
+                    st.session_state.setdefault(f"{key}-permission", "Self-recorded for this production")
+                    if not st.session_state[f"{key}-credit"]:
+                        st.session_state[f"{key}-credit"] = "Uploader's own gameplay recording"
+                    if not st.session_state[f"{key}-permission"]:
+                        st.session_state[f"{key}-permission"] = "Self-recorded for this production"
+                source = st.text_input(t("Original source URL"), key=f"{key}-source",
+                                       disabled=local)
+                credit = st.text_input(t("Creator or publisher credit"),
+                                       key=f"{key}-credit")
+                permission = st.text_input(t("Usage basis"),
+                                           key=f"{key}-permission")
                 tags = st.text_input(t("Optional English matching tags"), key=f"{key}-tags")
             entries.append((file, title, "Self-recorded" if local else source, credit, permission, tags))
         submitted = st.form_submit_button(t("Save files to editing library"))

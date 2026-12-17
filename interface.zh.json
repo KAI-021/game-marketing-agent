@@ -581,5 +581,9 @@
   "Compare AI first draft": "查看 AI 初稿",
   "Edit the storyboard before filming": "拍摄前修改分镜",
   "Save and review my revision": "保存修改并重新质检",
-  "This draft needs revision before filming or export.": "这份分镜需要修改，暂不能进入拍摄或导出。"
+  "This draft needs revision before filming or export.": "这份分镜需要修改，暂不能进入拍摄或导出。",
+  "Generation failed; the storyboard below is the previous draft.": "本次生成失败；下方是上一次的分镜。",
+  "Next: upload your gameplay clips, assign one clip to each shot, render a rough cut, then download the MP4.": "接下来：上传实机素材，为每镜选择片段，生成粗剪，再下载 MP4。",
+  "You can assign clips manually in the Media column below; automatic matching is optional.": "可以直接在下方「素材」列给每镜选片段；自动匹配不是必需步骤。",
+  "Download MP4": "下载 MP4"
 }
