@@ -17,6 +17,7 @@ import hook_patterns as _hook_patterns
 importlib.reload(_hook_patterns)
 
 from review_ui import install_styles, render_topic_review
+from storyboard_translation import translate_scenes
 
 import pipeline as p
 from agent_board import AGENTS, workflow_graph
@@ -665,6 +666,27 @@ if node == "writer":
                      column_config=labels_for("Shot", "Length (s)", "Narration", "Captions",
                                               "What to film or find", "Intended effect", "Evidence",
                                               "Reference structure"))
+        if st.toggle(t("View Chinese translation"), key=f"storyboard-translation-{game}"):
+            translation_key = sha(json.dumps(
+                [{key: scene.get(key) for key in ("scene", "narration", "subtitle", "visual", "purpose")}
+                 for scene in draft["scenes"]], ensure_ascii=False, sort_keys=True).encode())
+            if state.get("storyboard_translation_key") != translation_key:
+                try:
+                    with st.spinner(t("Translating the storyboard")):
+                        state["storyboard_translation"] = translate_scenes(draft["scenes"])
+                    state["storyboard_translation_key"] = translation_key
+                except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+                    report_error(exc)
+            translated = state.get("storyboard_translation") if state.get("storyboard_translation_key") == translation_key else None
+            if translated:
+                st.caption(t("Machine translation for review only; the English script is used for production."))
+                st.dataframe([{"Shot": scene["scene"], "Chinese narration": translated[scene["scene"]]["narration_zh"],
+                               "Chinese captions": translated[scene["scene"]]["subtitle_zh"],
+                               "Chinese visual direction": translated[scene["scene"]]["visual_zh"],
+                               "Chinese intended effect": translated[scene["scene"]].get("purpose_zh", "")}
+                              for scene in draft["scenes"]], hide_index=True,
+                             column_config=labels_for("Shot", "Chinese narration", "Chinese captions",
+                                                      "Chinese visual direction", "Chinese intended effect"))
         if used := draft.get("hook_preset"):
             st.caption(t("Opening template used in this draft · {title}", title=t(used["title"])))
         elif not draft.get("breakdown"):

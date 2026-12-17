@@ -566,5 +566,15 @@
   "No source-specific hook passed. Add a concrete scene, character action, reward, or player question to the source material.": "没有钩子通过证据核查。请补充具体画面、角色动作、奖励或玩家问题。",
   "New character": "新角色",
   "Openings are tailored to the selected topic and checked against its cited posts and official notices.": "开场钩子会围绕当前选题生成，并核对所引原帖与官方公告。",
-  "Add a source naming a specific character action, scene, change, or reward, then retry.": "请补充写明角色动作、剧情画面、改动或奖励的来源，再重试。"
+  "Add a source naming a specific character action, scene, change, or reward, then retry.": "请补充写明角色动作、剧情画面、改动或奖励的来源，再重试。",
+  "View Chinese translation": "查看中文译文",
+  "Translating the storyboard": "正在翻译分镜",
+  "Machine translation for review only; the English script is used for production.": "机器翻译仅供审阅，成片仍使用英文脚本。",
+  "Chinese narration": "中文旁白",
+  "Chinese captions": "中文字幕",
+  "Chinese visual direction": "中文画面说明",
+  "Chinese intended effect": "中文预期效果",
+  "Storyboard translation did not cover every shot": "分镜译文缺少部分镜头。",
+  "Storyboard translation changed the shot order": "分镜译文的镜头顺序不一致。",
+  "Storyboard translation is missing Chinese text": "分镜译文缺少中文内容。"
 }
