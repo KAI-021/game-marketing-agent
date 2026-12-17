@@ -20,11 +20,33 @@ MAX_SCRIPT_ATTEMPTS = 3
 
 
 def featured_storyboard(event, hook_preset, references):
-    """A source-specific production recommendation for the verified Christmas map."""
+    """Source-specific production recommendations for verified Christmas openings."""
     ids = {row.get("id") for row in event.get("evidence", [])}
-    if (references or not hook_preset or hook_preset.get("pattern_id") != "official-christmas-map"
+    if (references or not hook_preset
+            or not {-20261210, -20261217, -20261219, -20261220, -20261221} <= ids):
+        return None
+    if (hook_preset.get("pattern_id") == "official-christmas-snow-words"
+            and hook_preset.get("voiceover") == "What does the snow say?"):
+        beats = [
+            (3, hook_preset["voiceover"], hook_preset["on_screen_text"], hook_preset["first_shot"],
+             "Open on the documented snow-words feature", hook_preset["evidence_ids"]),
+            (7, "One of these Christmas costumes can be yours.", "Choose one event costume",
+             "Record both B-rarity event costume options in the in-game event preview.",
+             "Show the tangible event reward early", [-20261210, -20261221]),
+            (7, "Try skating through the winter town.", "Skate through the snow",
+             "Record actual skating in the Christmas public map; keep the player action visible.",
+             "Show a distinct activity, not another scenery pan", [-20261217, -20261219]),
+            (9, "Wrap a market gift for a friend.", "Send a gift from the market",
+             "Record the in-game gift-wrapping and sending interaction at the Christmas market.",
+             "Give the viewer another concrete reason to enter", [-20261220]),
+            (7, "Find the words in the snow yourself.", "What will you find?",
+             "Record a close-up of the in-game snow-words feature and hold the visible result; do not fabricate text entry.",
+             "Return to the opening curiosity and invite exploration", [-20261217, -20261219]),
+        ]
+        return storyboard_from_beats("What Does the Christmas Snow Say?", beats)
+    if (hook_preset.get("pattern_id") != "official-christmas-map"
             or hook_preset.get("voiceover") != "You can throw snowballs here."
-            or not {-20261210, -20261217, -20261218, -20261219, -20261220, -20261221} <= ids):
+            or -20261218 not in ids):
         return None
     beats = [
         (3, hook_preset["voiceover"], hook_preset["on_screen_text"], hook_preset["first_shot"],
@@ -42,7 +64,11 @@ def featured_storyboard(event, hook_preset, references):
          "Hold the two B-rarity event costume previews side by side using your own in-game captures.",
          "Invite one clear decision and a return to the game", [-20261210]),
     ]
-    return {"title": "Play the Christmas Market, Choose Your Costume", "scenes": [
+    return storyboard_from_beats("Play the Christmas Market, Choose Your Costume", beats)
+
+
+def storyboard_from_beats(title, beats):
+    return {"title": title, "scenes": [
         {"seconds": seconds, "narration": narration, "subtitle": subtitle, "visual": visual,
          "purpose": purpose, "card_title": "", "evidence_ids": evidence_ids, "structure_ids": []}
         for seconds, narration, subtitle, visual, purpose, evidence_ids in beats]}
@@ -91,6 +117,13 @@ def play_concept(event, hook_preset):
                 "activity cannot be recorded yet, name the exact missing capture in the shot direction; "
                 "do not invent footage. Keep narration short and conversational, and avoid repeating the "
                 "same map description or costume claim in multiple shots.")
+    if (topic == "reward" and (hook_preset or {}).get("pattern_id") == "official-christmas-snow-words"
+            and (hook_preset or {}).get("voiceover") == "What does the snow say?"
+            and {-20261210, -20261217, -20261219} <= official_ids):
+        return ("Use five distinct shots: the documented snow-words feature, the one-of-two costume reward, "
+                "one real winter activity, market gifting, then a short return to the words in the snow. "
+                "Keep the final narration under eight words. The announcement names the snow-words feature "
+                "but does not establish free text entry, so do not show or claim an invented writing action.")
     return STORYBOARD_ARCS.get(topic, STORYBOARD_ARCS["other"])
 
 
