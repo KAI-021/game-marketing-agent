@@ -113,7 +113,7 @@
   },
   "identityv": {
     "name": "Identity V",
-    "youtube_creator_queries": ["Identity V new survivor gameplay ability guide", "第五人格 新角色 技能 实测 新玩法", "Identity V Point of Divergence story map gameplay"],
+    "youtube_creator_queries": ["Identity V new survivor gameplay ability guide", "第五人格 新角色 技能 实测 新玩法", "Identity V Crossroads of Redemption Herztier gameplay"],
     "queries": [
       "\"Identity V\"",
       "IDV survivor",
@@ -121,6 +121,8 @@
       "Roy Kafe",
       "Crossroads of Redemption",
       "救赎的歧路",
+      "救贖的歧路",
+      "救済の岐路",
       "第五人格",
       "第五人格 联动",
       "第五人格 新角色",
@@ -129,10 +131,7 @@
       "Identity V event",
       "第五人格 イベント",
       "第五人格 新キャラ",
-      "第五人格 コラボ",
-      "\"Point of Divergence\"",
-      "分歧点",
-      "分岐点"
+      "第五人格 コラボ"
     ],
     "top_queries": [
       "Identity V",
@@ -143,9 +142,10 @@
       "第五人格 新角色",
       "第五人格 イベント",
       "第五人格 新キャラ",
-      "\"Point of Divergence\"",
-      "分歧点",
-      "分岐点"
+      "Crossroads of Redemption",
+      "救赎的歧路",
+      "救贖的歧路",
+      "救済の岐路"
     ],
     "tags": [
       "identityv",
@@ -172,6 +172,8 @@
       "Helena Adams",
       "Ada Mesmer",
       "救赎的歧路",
+      "救贖的歧路",
+      "救済の岐路",
       "Crossroads of Redemption",
       "Aesop Carl",
       "Naib Subedar",
@@ -217,7 +219,7 @@
     },
     "event_aliases": {
       "罗伊（出版编辑）": ["Roy Kafe", "Roy Café", "出版编辑", "出版編輯"],
-      "救赎的歧路": ["救赎的歧路", "救贖的歧路", "Crossroads of Redemption"],
+      "救赎的歧路": ["救赎的歧路", "救贖的歧路", "救済の岐路", "Crossroads of Redemption"],
       "分歧点": [
         "分歧点",
         "分歧點",
