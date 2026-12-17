@@ -577,5 +577,9 @@
   "Storyboard translation did not cover every shot": "分镜译文缺少部分镜头。",
   "Storyboard translation changed the shot order": "分镜译文的镜头顺序不一致。",
   "Storyboard translation is missing Chinese text": "分镜译文缺少中文内容。",
-  "Some fields could not be translated and show the English original.": "少数字段未能翻译，已保留英文原句。"
+  "Some fields could not be translated and show the English original.": "少数字段未能翻译，已保留英文原句。",
+  "Compare AI first draft": "查看 AI 初稿",
+  "Edit the storyboard before filming": "拍摄前修改分镜",
+  "Save and review my revision": "保存修改并重新质检",
+  "This draft needs revision before filming or export.": "这份分镜需要修改，暂不能进入拍摄或导出。"
 }

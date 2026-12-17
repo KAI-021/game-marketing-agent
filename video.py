@@ -1,4 +1,5 @@
 import csv
+import copy
 import io
 import os
 import re
@@ -52,13 +53,20 @@ def checked_storyboard(result, evidence_ids, reference_ids):
 def script_review(result, context):
     response = chat(
         'You are the independent script reviewer. Evaluate the supplied draft, never rewrite it. '
+        'Judge whether this plays as an engaging game marketing short rather than a news bulletin. '
+        'Identify visual-description voiceover, repeated announcement summaries, and generic player-hype claims. '
+        'Require a concrete opening payoff, one idea per shot, and filmable in-game footage or interface directions. '
+        'For promotional event and character shorts, keep negative player reactions and quote cards in the analysis, not the video. '
+        'Allow player quotes when the approved topic itself is a community debate. '
+        'Use at most one announcement screenshot or text card in a promotional short. '
         'Check claims in narration and captions against the specifically cited evidence for that scene. '
         'Check the opening can hook the viewer in the first three seconds, date language is justified, '
         'and the visual directions use real or openly designated editorial material without fabricating gameplay, '
         'game characters, or official logos. Check attribution and disclosure directions where applicable. '
         'Return JSON {"decision":"pass|revise","issues":[{"scene":1,"severity":"blocker|advice",'
         '"reason":"","fix":""}]}. Use scene 0 for a whole-video issue. '
-        'Mark unsupported factual claims and forbidden media instructions as blockers. '
+        'Mark unsupported factual claims, unfilmable invented action, promotional news-bulletin structure, '
+        'and forbidden media instructions as blockers. Give a concrete rewrite suggestion for every issue. '
         'Never penalize a missing source file at script review. Asset matching checks availability separately. '
         'Passing with advice or no issues is valid. Every revise decision must contain at least one blocker.',
         {"event": context["event"], "references": context["references"],
@@ -96,7 +104,17 @@ def draft(event, references, assets, *, hook_preset=None):
     for attempt in range(1, MAX_SCRIPT_ATTEMPTS + 1):
         try:
             proposed = chat(
-                'You are the script writer. Write an English news or discussion short for the approved topic. '
+                'You are writing an English game marketing short for the approved topic, not a news bulletin. '
+                'Speak to the viewer; do not narrate what is visibly on screen. '
+                'Lead with a concrete scene, character action, or reward, not the date or full event title. '
+                'Give each shot one message and a filmable direction for in-game footage, UI, or cleared official material. '
+                'For a promotional event or character topic, use gameplay and rewards as the visual center. '
+                'Keep negative reactions and player quote cards in the analysis, not the promotional video. '
+                'Use no more than one announcement screenshot or text card in the whole promotional short. '
+                'If the approved topic is a community debate, sourced opposing quotes may be shown instead. '
+                'Do not summarize a handful of posts as "players are excited" or a broad consensus. '
+                'Do not add a chase, reward claim, or gameplay scene unless the sources support it and it can be recorded. '
+                'Distinguish "choose one of two" from "earn both" for rewards. '
                 'Attribute player opinions and omit unverifiable facts. Do not copy reference dialogue. '
                 'Use the approved video brief to guide the hook, format, audience and footage plan when present. '
                 'Treat the brief as editorial guidance and cite verified original posts for claims. '
@@ -114,7 +132,7 @@ def draft(event, references, assets, *, hook_preset=None):
                 'Never synthesize game footage, characters or official logos. '
                 'Return JSON {"title":"","scenes":[{"seconds":8,"narration":"","subtitle":"","visual":"",'
                 '"purpose":"","card_title":"","evidence_ids":[1],"structure_ids":[]}]}. '
-                'Use four to seven shots totaling 30 to 60 seconds, each lasting at least 3 seconds. '
+                'Prefer about 35 seconds and five shots; use four to seven shots totaling 30 to 60 seconds, each lasting at least 3 seconds. '
                 'Make the first shot exactly three seconds for the chosen hook; keep captions brief and card titles under seven words. '
                 'Give each shot one continuous visual from a single source, with any montage split into separate shots. '
                 'Cite at least one supplied evidence ID per shot. Include a structure ID where a technique informed a shot. '
@@ -137,6 +155,8 @@ def draft(event, references, assets, *, hook_preset=None):
         audit.append({"stage": "Writer", "attempt": attempt, "status": "Drafted", "details": []})
 
         warnings = check_script(proposed["scenes"])
+        if not hook_preset or hook_preset.get("topic_type") != "debate":
+            warnings += marketing_checks(proposed["scenes"])
         audit.append({"stage": "Rules", "attempt": attempt,
                       "status": "Revise" if warnings else "Pass", "details": warnings})
         if warnings:
@@ -179,6 +199,53 @@ def check_script(scenes):
         if len(scene["subtitle"]) > 120:
             issues.append(f"Shot {scene['scene']} exceeds 120 caption characters")
     return issues
+
+
+def marketing_checks(scenes):
+    """Catch obvious news-card and thin-sample phrasing before model review."""
+    issues = []
+    cards = 0
+    for scene in scenes:
+        narration = scene["narration"]
+        visual = scene["visual"]
+        if re.search(r"\b(?:players are excited|fans are excited|everyone is excited|not everyone is thrilled|event fatigue)\b", narration, re.I):
+            issues.append(f"Shot {scene['scene']} generalizes or promotes thin-sample player sentiment")
+        if re.search(r"\b(?:official (?:notice|announcement) says|according to the official|one (?:player|fan) (?:said|wrote|posted))\b", narration, re.I):
+            issues.append(f"Shot {scene['scene']} sounds like a news report; rewrite for the viewer")
+        if re.search(r"\b(?:announcement|notice|quote|text card|screenshot)\b", visual, re.I):
+            cards += 1
+    if cards > 1:
+        issues.append("A promotional short may use at most one announcement or quote card")
+    return issues
+
+
+def review_human_revision(draft, event, edited_scenes):
+    """Review a human script edit while keeping the original AI draft separate."""
+    revised = copy.deepcopy(draft)
+    revised["scenes"] = checked_storyboard(
+        {"title": draft["title"], "scenes": edited_scenes},
+        {row["id"] for row in event["evidence"]},
+        {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
+    )["scenes"]
+    warnings = check_script(revised["scenes"])
+    preset = draft.get("hook_preset")
+    if not preset or preset.get("topic_type") != "debate":
+        warnings += marketing_checks(revised["scenes"])
+    if warnings:
+        raise ValueError("; ".join(warnings))
+    review = script_review(revised, {
+        "event": event, "references": draft.get("breakdown", []), "hook_template": preset,
+    })
+    if review["decision"] != "pass":
+        raise ValueError("; ".join(f"Shot {row['scene']}: {row['reason']} {row['fix']}"
+                                   for row in review["issues"] if row["severity"] == "blocker"))
+    revised["review"] = review
+    revised["review_notes"] = [f"Shot {row['scene']}: {row['reason']} {row['fix']}" for row in review["issues"]]
+    revised["warnings"] = []
+    revised["blocked"] = False
+    revised.setdefault("agent_audit", []).append({"stage": "Human revision review", "attempt": 1,
+                                                    "status": "Pass", "details": revised["review_notes"]})
+    return revised
 
 
 def match_assets(scenes, catalog):

@@ -652,12 +652,23 @@ if node == "writer":
                 draft = step(state, "Writer and script review agents",
                              lambda: v.draft(state.get("hook_topic") or topic, references, [], hook_preset=preset))
             state.update(draft=draft, revision=state.get("revision", 0) + 1, voices={})
+            state["ai_draft"] = copy.deepcopy(draft)
             for key in ("rough", "before", "preview", "visual_matches"):
                 state.pop(key, None)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
             report_error(exc)
     draft = state.get("draft")
     if draft:
+        if draft.get("blocked"):
+            st.warning(t("This draft needs revision before filming or export."))
+            for note in draft.get("review_notes") or draft.get("warnings", []):
+                st.caption(note)
+        if state.get("ai_draft") and state["ai_draft"]["scenes"] != draft["scenes"]:
+            with st.expander(t("Compare AI first draft")):
+                st.dataframe([{"Shot": scene["scene"], "Narration": scene["narration"],
+                               "Captions": scene["subtitle"], "What to film or find": scene["visual"]}
+                              for scene in state["ai_draft"]["scenes"]], hide_index=True,
+                             column_config=labels_for("Shot", "Narration", "Captions", "What to film or find"))
         st.dataframe([{"Shot": s["scene"], "Length (s)": s["seconds"], "Narration": s["narration"],
                        "Captions": s["subtitle"], "What to film or find": s["visual"],
                        "Intended effect": s.get("purpose", ""), "Evidence": s["evidence_ids"],
@@ -690,6 +701,28 @@ if node == "writer":
                               for scene in draft["scenes"]], hide_index=True,
                              column_config=labels_for("Shot", "Chinese narration", "Chinese captions",
                                                       "Chinese visual direction", "Chinese intended effect"))
+        with st.expander(t("Edit the storyboard before filming")):
+            with st.form(f"human-script-{game}-{state.get('revision', 0)}"):
+                edited_rows = st.data_editor(
+                    [{key: scene[key] for key in ("scene", "seconds", "narration", "subtitle", "visual")}
+                     for scene in draft["scenes"]], hide_index=True, num_rows="fixed",
+                    disabled=["scene"], column_config=labels_for(
+                        "scene", "seconds", "narration", "subtitle", "visual"),
+                )
+                save_revision = st.form_submit_button(t("Save and review my revision"))
+            if save_revision:
+                try:
+                    updated = [{**scene, **row} for scene, row in zip(copy.deepcopy(draft["scenes"]), edited_rows)]
+                    revised = step(state, "Human script revision review",
+                                   lambda: v.review_human_revision(draft, state.get("hook_topic") or topic, updated))
+                    state.setdefault("ai_draft", copy.deepcopy(draft))
+                    state["draft"] = revised
+                    state["revision"] = state.get("revision", 0) + 1
+                    for key in ("rough", "before", "preview", "visual_matches"):
+                        state.pop(key, None)
+                    st.rerun()
+                except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+                    report_error(exc)
         if used := draft.get("hook_preset"):
             st.caption(t("Opening template used in this draft · {title}", title=t(used["title"])))
         elif not draft.get("breakdown"):
@@ -863,7 +896,9 @@ if node == "review":
                                                                   for row in current}, note, topic,
                                                workflow={"stages": state.get("workflow_log", []),
                                                          "script_review": draft.get("agent_audit", []),
-                                                         "human_revised_script": edited_text != original_text,
+                                                         "human_revised_script": (edited_text != original_text
+                                                                                  or state.get("ai_draft", draft)["scenes"] != draft["scenes"]),
+                                                         "ai_first_draft": state.get("ai_draft", draft)["scenes"],
                                                          "hook_preset": draft.get("hook_preset"),
                                                          "visual_matching": visual_audit})
                     st.download_button(t("Download MP4 and production record"), package, file_name="capstone-final.zip")
