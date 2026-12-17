@@ -441,7 +441,13 @@ elif node == "hooks":
                     state["hook_options"] = step(state, "Hook writer", lambda: generate_hooks(game, topic, kind))
                     state["hook_options_type"] = kind
                     state.pop("chosen_hook", None)
-                except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+                except ValueError as exc:
+                    if str(exc) in {"No opening passed the independent evidence check",
+                                    "No hook passed evidence, English, and length checks"}:
+                        st.warning(t("No additional hook passed the evidence check. The sourced defaults below remain available. Try another topic type or add a source with a specific scene or player question."))
+                    else:
+                        report_error(exc)
+                except (KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
             options = [*default_hooks(game, topic, kind), *state.get("hook_options", [])]
             if options:

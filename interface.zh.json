@@ -508,6 +508,7 @@
   "What's happening with X?": "X 发生了什么？",
   "Original title card naming Point of Divergence": "原创标题卡，明确写出《分歧点》",
   "Generate evidence-based hooks": "生成有证据的钩子",
+  "No additional hook passed the evidence check. The sourced defaults below remain available. Try another topic type or add a source with a specific scene or player question.": "这次没有新增钩子通过证据核查。下方默认钩子仍可选用；也可以更换话题类型，或补充指出具体画面、玩家问题的原帖后重试。",
   "Choose an opening": "选择开场",
   "On-screen text": "屏幕大字",
   "First line": "第一句配音",
