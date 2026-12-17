@@ -1037,10 +1037,11 @@ def fill_recommendation_slots(shortlist, posts, game, limit=8):
         if len(shortlist) >= limit:
             break
         body = " ".join((post.get("text") or "").split())
-        title = " ".join((post.get("video_title") or body).split())[:72]
+        title = " ".join((post.get("video_title") or "").split())[:72]
         signature = re.sub(r"\W+", "", title.casefold())
         if (post["id"] in used_ids or fanwork_post(post) or len(body) < 30
-                or len(signature) < 12 or signature in used_titles):
+                or len(signature) < 12 or signature in used_titles
+                or not title or re.search(r"[!?！？。]|because|因为|似乎|好奇怪", title, re.I)):
             continue
         lead = dict(title=title, title_zh=title, kind="single", demand="Unverified",
                     slot_filler=True,
@@ -1060,7 +1061,47 @@ def fill_recommendation_slots(shortlist, posts, game, limit=8):
         shortlist.append(lead)
         used_ids.add(post["id"])
         used_titles.add(signature)
-    return shortlist
+    return sorted(shortlist, key=lambda event: event.get("recommendation_score", 0), reverse=True)[:limit]
+
+
+def configured_topic_leads(families, posts, game):
+    """Keep named, source-backed game content visible when model grouping misses it."""
+    config = GAMES.get(game, {})
+    used_ids = {row["id"] for event in families for row in event.get("evidence", [])}
+    covered = " ".join(f"{event.get('title', '')} {event.get('title_zh', '')}" for event in families).casefold()
+    leads = []
+    for name, event_type in config.get("version_topics", {}).items():
+        aliases = config.get("event_aliases", {}).get(name, [name])
+        if any(alias.casefold() in covered for alias in aliases):
+            continue
+        rows = [row for row in posts if row["id"] not in used_ids and not fanwork_post(row)
+                and any(alias.casefold() in (row.get("text") or "").casefold() for alias in aliases)]
+        unique = {}
+        for row in rows:
+            unique.setdefault(re.sub(r"\W+", "", row["text"].casefold()), row)
+        rows = list(unique.values())
+        if not rows:
+            continue
+        dates = sorted(row["published"][:10] for row in rows)
+        english = next((alias for alias in aliases if alias.isascii()), name)
+        suffix = "玩法讨论" if event_type == "gameplay_issue" else "剧情讨论" if event_type == "story" else "玩家讨论"
+        lead = dict(title=f"{english} player discussion", title_zh=f"{name}{suffix}",
+                    kind="topic" if len(rows) > 1 else "single", demand="Unverified", demand_zh="",
+                    sentiment="Unverified", sentiment_zh="",
+                    angle=f"Explain the player questions about {english} using the cited posts.",
+                    angle_zh=f"依据原帖梳理{name}的具体玩家问题。", topic_terms=[name],
+                    request_type="none", source_type="player", event_type=event_type,
+                    material_availability="unknown", attribution="unclear", hot_post_qualified=False,
+                    fanwork_dominated=False, member_times=rows, member_count=len(rows), context_ids=[],
+                    evidence=[dict(row, quote=row["text"].strip()[:200]) for row in rows[:4]],
+                    distinct_authors=len({(row["source"], row.get("instance"), row["author_id"])
+                                          for row in rows if row.get("author_id")}),
+                    platform_count=len({row["source"] for row in rows}),
+                    language_count=len({row.get("lang") for row in rows if row.get("lang")}),
+                    span=[dates[0], dates[-1]])
+        leads.append(lead)
+        used_ids.update(row["id"] for row in rows)
+    return leads
 
 
 def analyze(posts, timings=None):
@@ -1411,6 +1452,7 @@ def analyze(posts, timings=None):
                     child.update(claim_refs={}, angle=child["title"], angle_zh=child["title_zh"])
                     expanded.append(child)
         families.extend(expanded)
+    families.extend(configured_topic_leads(families, full_window, full_window[0]["game"]))
     if full_window[0]["game"] == "genshin" and len(families) < 12:
         families.extend(genshin_backup_topics(families, full_window, 12 - len(families)))
     from statistics import median
@@ -1447,19 +1489,9 @@ def analyze(posts, timings=None):
         annotate_event(event)
     for event in families:
         event["selection_group"] = selection_group(event)
-    priority = {"Recommended": 2, "Observation": 1, "Community insight": 0}
-    ranked = sorted(families, key=lambda e: (
-        priority[e["selection_group"]],
-        e["distinct_discussion_accounts"] >= 2,
-        e["distinct_discussion_accounts"], e["distinct_discussion_texts"],
-        e["event_type"] in {"gameplay_issue", "official_update", "story"},
-        e["hot_post_qualified"],
-        e["daily_stage"] == "Rising in sample",
-        e["percentile_note"][1] if e.get("percentile_note") else 0,
-        e["rank_score"]), reverse=True)
+    ranked = families
     game = full_window[0]["game"]
     editorial = rank_editorial(ranked, game)
-    editorial.sort(key=lambda event: (priority[event["selection_group"]], event["recommendation_score"]), reverse=True)
     editorial = distinct_editorial_topics(editorial, limit=len(editorial))
     shortlist = fill_recommendation_slots(group_recommendations(editorial, game), full_window, game)
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
