@@ -481,6 +481,8 @@ elif node == "hooks":
     st.subheader(t("Analyze a reference video"))
     files = st.file_uploader(t("Reference videos for analysis"), type=["mp4", "mov", "mkv", "webm"],
                              accept_multiple_files=True, key=f"reference-{game}")
+    if not files:
+        st.caption(t("No hook reference video has been uploaded manually. You can choose a default hook above and continue."))
     st.caption(t("Up to five clips, 200 MB each and 500 MB per batch. The opening is sampled closely and the first 180 seconds are scanned for pacing."))
     st.caption(t("Upload only videos you have permission to analyze. A clip alone does not verify benchmark performance."))
     st.caption(t("Sampled frames and opening audio may be sent to the model provider."))

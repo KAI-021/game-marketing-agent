@@ -145,6 +145,7 @@
   "Reject candidate": "驳回候选",
   "Approved topic · {title}": "已确认选题 · {title}",
   "Reference videos for analysis": "上传用于拆解的参考视频",
+  "No hook reference video has been uploaded manually. You can choose a default hook above and continue.": "未手动上传钩子参考视频。可直接选用上方默认钩子继续制作。",
   "Default hook": "默认钩子",
   "Show the moment first": "先展示关键瞬间",
   "Show what changes for players": "先展示玩家能感受到的变化",
