@@ -642,7 +642,8 @@ if node == "writer":
     preset = selected_preset(game, references, True, selected=state.get("chosen_hook"))
     # Sessions can retain the older announcement-style built-in hook after a deploy.
     if (preset and preset.get("pattern_id") == "official-christmas-map"
-            and preset.get("voiceover") == "This Christmas map just opened."):
+            and preset.get("voiceover") in {"This Christmas map just opened.",
+                                            "Come explore this Christmas map."}):
         current_event = state.get("hook_topic") or topic
         replacement = next((row for row in default_hooks(game, current_event, "reward")
                             if row["pattern_id"] == "official-christmas-map"), None)

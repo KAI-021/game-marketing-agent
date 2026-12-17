@@ -19,9 +19,54 @@ from pipeline import ai_provider, chat, http
 MAX_SCRIPT_ATTEMPTS = 3
 
 
+def featured_storyboard(event, hook_preset, references):
+    """A source-specific production recommendation for the verified Christmas map."""
+    ids = {row.get("id") for row in event.get("evidence", [])}
+    if (references or not hook_preset or hook_preset.get("pattern_id") != "official-christmas-map"
+            or hook_preset.get("voiceover") != "You can throw snowballs here."
+            or not {-20261210, -20261217, -20261218, -20261219, -20261220, -20261221} <= ids):
+        return None
+    beats = [
+        (3, hook_preset["voiceover"], hook_preset["on_screen_text"], hook_preset["first_shot"],
+         "Open on a playable action in the seasonal market", hook_preset["evidence_ids"]),
+        (7, "One of these Christmas costumes can be yours.", "Choose one event costume",
+         "Record the two B-rarity event costume options in the in-game event preview; frame both clearly.",
+         "Show the concrete reward early", [-20261210, -20261221]),
+        (7, "Wrap a market gift for a friend.", "Send a gift from the market",
+         "Record your own in-game gift-wrapping and sending interaction at the Christmas market.",
+         "Show a different action the viewer can try", [-20261220]),
+        (9, "Collect event coins, then choose one costume.", "One costume, your choice",
+         "Record the in-game event task and costume selection UI; keep the one-of-two choice readable.",
+         "Explain the actual path to the reward without implying both costumes are claimable", [-20261221]),
+        (7, "Which costume would you pick?", "Which one is yours?",
+         "Hold the two B-rarity event costume previews side by side using your own in-game captures.",
+         "Invite one clear decision and a return to the game", [-20261210]),
+    ]
+    return {"title": "Play the Christmas Market, Choose Your Costume", "scenes": [
+        {"seconds": seconds, "narration": narration, "subtitle": subtitle, "visual": visual,
+         "purpose": purpose, "card_title": "", "evidence_ids": evidence_ids, "structure_ids": []}
+        for seconds, narration, subtitle, visual, purpose, evidence_ids in beats]}
+
+
 def play_concept(event, hook_preset):
     """Give the writer a playable idea, not a list of facts to recite."""
     topic = (hook_preset or {}).get("topic_type", "")
+    official_ids = {row.get("id") for row in event.get("evidence", [])}
+    if (topic == "reward" and (hook_preset or {}).get("pattern_id") == "official-christmas-map"
+            and (hook_preset or {}).get("voiceover") == "You can throw snowballs here."
+            and {-20261210, -20261217, -20261219} <= official_ids):
+        return ("Use exactly five shots totaling about 33 seconds. Shot 1 (3s): an actual snowball throw "
+                "with the lit Christmas market behind it; retain the selected hook wording. "
+                "Shot 2 (about 7s): reveal the two B-rarity event costume options immediately, citing -20261210; "
+                "show their in-game preview, not a text announcement. Do not imply both can be claimed. "
+                "Shot 3 (about 7s): one DIFFERENT playable moment, such as a real snowball fight, skating, "
+                "or giving a market gift, citing the corresponding official evidence; do not merely walk "
+                "through another snowy location. Shot 4 (about 9s): show the in-game one-of-two costume "
+                "selection UI and the chosen costume preview, citing -20261210. Shot 5 (about 7s): hold the "
+                "two options side by side and ask which ONE the viewer would pick. If the selection UI or "
+                "activity cannot be recorded yet, name the exact missing capture in the shot direction; "
+                "do not invent footage. Keep narration short and conversational, and avoid repeating the "
+                "same map description or costume claim in multiple shots.")
     if topic == "debate":
         return "Show the actual choice or gameplay moment first; use sourced opposing opinions only after viewers understand it."
     if topic == "character":
@@ -81,8 +126,10 @@ def script_review(result, context):
         'Allow player quotes when the approved topic itself is a community debate. '
         'Use at most one announcement screenshot or text card in a promotional short. '
         'Check claims in narration and captions against the specifically cited evidence for that scene. '
-        'Check the opening can hook the viewer in the first three seconds, date language is justified, '
-        'and the visual directions use real or openly designated editorial material without fabricating gameplay, '
+        'Check the opening can hook the viewer in the first three seconds and date language is justified. '
+        'For a reward-led event, recommend bringing the reward on screen by the second shot, and use distinct '
+        'playable activities rather than repeated scenery. Treat this as creative feedback unless an actual claim is false. '
+        'Check that the visual directions use real or openly designated editorial material without fabricating gameplay, '
         'game characters, or official logos. Check attribution and disclosure directions where applicable. '
         'Return JSON {"decision":"pass|revise","issues":[{"scene":1,"severity":"blocker|advice",'
         '"reason":"","fix":""}]}. Use scene 0 for a whole-video issue. '
@@ -125,7 +172,8 @@ def draft(event, references, assets, *, hook_preset=None):
     output = None
     for attempt in range(1, MAX_SCRIPT_ATTEMPTS + 1):
         try:
-            proposed = chat(
+            featured = featured_storyboard(event, hook_preset, references) if attempt == 1 else None
+            proposed = featured or chat(
                 'You are a game short-video creative director. Recommend a compelling reason to enter and play, '
                 'then build the shots around that experience. Do not make an event recap or a report on reactions. '
                 'Follow play_concept as the creative arc, adapting each beat to verified facts and available footage. '
