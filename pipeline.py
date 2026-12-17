@@ -1524,9 +1524,12 @@ def analyze(posts, timings=None):
     review_topics = [topic for event in shortlist for topic in (event, *event.get("family_angles", []))]
     if game == "genshin":
         polish_genshin_headlines(review_topics)
-    for event in review_topics:
-        if selection_group(event) == "Recommended":
-            classify_and_brief(event)
+    classify_started = time.perf_counter()
+    to_classify = [event for event in review_topics if selection_group(event) == "Recommended"]
+    if to_classify:
+        with ThreadPoolExecutor(max_workers=min(3, len(to_classify))) as pool:
+            list(pool.map(classify_and_brief, to_classify))
+    timings["Classify and brief candidates"] = time.perf_counter() - classify_started
     translate_selected_quotes(review_topics)
     timings["Review and ranking"] = time.perf_counter() - started
     return shortlist
