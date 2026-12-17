@@ -113,7 +113,7 @@
   },
   "identityv": {
     "name": "Identity V",
-    "youtube_creator_queries": ["Identity V new survivor gameplay ability guide", "第五人格 新角色 技能 实测 新玩法"],
+    "youtube_creator_queries": ["Identity V new survivor gameplay ability guide", "第五人格 新角色 技能 实测 新玩法", "Identity V Point of Divergence story map gameplay"],
     "queries": [
       "\"Identity V\"",
       "IDV survivor",
@@ -129,7 +129,10 @@
       "Identity V event",
       "第五人格 イベント",
       "第五人格 新キャラ",
-      "第五人格 コラボ"
+      "第五人格 コラボ",
+      "\"Point of Divergence\"",
+      "分歧点",
+      "分岐点"
     ],
     "top_queries": [
       "Identity V",
@@ -139,7 +142,10 @@
       "第五人格 活动",
       "第五人格 新角色",
       "第五人格 イベント",
-      "第五人格 新キャラ"
+      "第五人格 新キャラ",
+      "\"Point of Divergence\"",
+      "分歧点",
+      "分岐点"
     ],
     "tags": [
       "identityv",

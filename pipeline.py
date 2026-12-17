@@ -419,7 +419,7 @@ def youtube(config, probe=False):
             accessible += 1
     if not probe:
         since = (now() - timedelta(days=YOUTUBE_BACKFILL_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        for query in config.get("youtube_creator_queries", [])[:2]:
+        for query in config.get("youtube_creator_queries", [])[:3]:
             try:
                 result = youtube_request("search", key, part="snippet", type="video", q=query,
                                          order="relevance", publishedAfter=since, maxResults=6)
