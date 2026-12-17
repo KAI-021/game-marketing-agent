@@ -989,6 +989,11 @@ def editorial_family(event, game):
     return None
 
 
+def live_action_promo(event):
+    title = f"{event.get('title', '')} {event.get('title_zh', '')}"
+    return bool(re.search(r"真人|live[ -]?action", title, re.I))
+
+
 def rank_editorial(events, game):
     weights = EDITORIAL_WEIGHTS.get(game, EDITORIAL_WEIGHTS["identityv"])
     for event in events:
@@ -1022,12 +1027,14 @@ def group_recommendations(events, game):
             output.append(event)
         else:
             parent = families[edition]
-            if parent.get("subtopic_of") and not event.get("subtopic_of"):
+            if (parent.get("subtopic_of") and not event.get("subtopic_of")) or (
+                    live_action_promo(parent) and not live_action_promo(event)):
                 event["recommendation_family"] = edition
-                event["family_angles"] = [parent, *parent["family_angles"]][:2]
+                event["family_angles"] = [angle for angle in [parent, *parent["family_angles"]]
+                                          if not live_action_promo(angle)][:2]
                 output[output.index(parent)] = event
                 families[edition] = event
-            elif len(parent["family_angles"]) < 2:
+            elif not live_action_promo(event) and len(parent["family_angles"]) < 2:
                 parent["family_angles"].append(event)
     return output
 
@@ -1503,6 +1510,13 @@ def analyze(posts, timings=None):
     editorial = rank_editorial(ranked, game)
     editorial = distinct_editorial_topics(editorial, limit=len(editorial))
     shortlist = fill_recommendation_slots(group_recommendations(editorial, game), full_window, game)
+    for event in shortlist:
+        if game == "identityv" and event.get("recommendation_family") == "identityv:分歧点":
+            event["angle"] = ("Explain the playable Point of Divergence story and the concrete questions "
+                              "players raised about its characters. Verify each plot detail against the "
+                              "official update or recorded in-game chapter before scripting.")
+            event["angle_zh"] = ("围绕《分歧点》已开放的游戏内剧情和玩家对角色的具体疑问，"
+                                 "制作可核实的剧情解读；情节以官方公告或游戏内录屏为准。")
     needs_edit = {str(i): item for i, item in enumerate(shortlist)
                   if re.search(r"[ぁ-ヿ]", item["title_zh"]) or not re.search(r"[一-鿿]", item["title_zh"])}
     if needs_edit:
@@ -1529,6 +1543,12 @@ def analyze(posts, timings=None):
     if to_classify:
         with ThreadPoolExecutor(max_workers=min(3, len(to_classify))) as pool:
             list(pool.map(classify_and_brief, to_classify))
+    for event in review_topics:
+        if game == "identityv" and event.get("recommendation_family") == "identityv:分歧点":
+            brief = event.get("video_brief") or {}
+            if any(re.search(r"真人|live[ -]?action", str(brief.get(field, "")), re.I)
+                   for field in ("hook", "format", "footage", "why_now")):
+                event.pop("video_brief", None)
     timings["Classify and brief candidates"] = time.perf_counter() - classify_started
     translate_selected_quotes(review_topics)
     timings["Review and ranking"] = time.perf_counter() - started
