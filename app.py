@@ -1,4 +1,5 @@
 from time import perf_counter
+import importlib
 import precompute
 import copy
 import hashlib
@@ -10,6 +11,11 @@ from collections import Counter
 from urllib.parse import urlparse
 
 import streamlit as st
+
+import hook_patterns as _hook_patterns
+# Streamlit Cloud can rerun app.py in an existing process after syncing new files.
+# Reload this small local module so an older cached copy cannot break imports.
+importlib.reload(_hook_patterns)
 
 from review_ui import install_styles, render_topic_review
 from short_benchmarks import analyze_covers, find_three
