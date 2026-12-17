@@ -75,7 +75,7 @@ def hook_subject(game, event):
 
 def default_hooks(game, event, topic_type):
     """Offer distinct, source-linked openings without claiming measured performance."""
-    if topic_type not in PATTERNS:
+    if topic_type not in PATTERNS or not topic_type_eligible(event, topic_type):
         return []
     evidence_ids = [row["id"] for row in event.get("evidence", []) if row.get("id") is not None][:3]
     if not evidence_ids:
@@ -192,9 +192,21 @@ def infer_type(event):
     return "other"
 
 
-def generate_hooks(game, event, topic_type):
+def topic_type_eligible(event, topic_type):
+    """Avoid treating an unrelated topic as a banner decision."""
+    if topic_type != "pull":
+        return True
+    cited_text = " ".join(str(row.get("quote") or row.get("text") or "")
+                          for row in event.get("evidence", []))
+    return bool(re.search(r"\b(?:banner|pulls?|wish(?:es|ing)?|gacha)\b|卡池|抽卡|抽不抽|祈愿|ガチャ|ガシャ",
+                          cited_text, re.I))
+
+
+def generate_hooks(game, event, topic_type, diagnostics=None):
     if topic_type not in PATTERNS:
         raise ValueError("Unknown hook topic type")
+    if not topic_type_eligible(event, topic_type):
+        raise ValueError("No cited banner or pull decision supports this topic type")
     evidence = [{"id": row["id"], "quote": row.get("quote") or row.get("text", ""), "url": row.get("url", "")}
                 for row in event.get("evidence", []) if row.get("id") is not None][:20]
     if not evidence:
@@ -204,7 +216,9 @@ def generate_hooks(game, event, topic_type):
         'Write opening proposals for an English short about the approved game topic. Use only supplied posts for facts. '
         'Choose up to three distinct applicable mechanisms. Check applies_when against evidence before writing. '
         'Fill slots only from cited evidence and rewrite naturally: preserve the mechanism, not a fixed sentence. '
-        'Return one item per applicable mechanism: pattern_id, on_screen_text, voiceover, first_shot, '
+        'Return one item for every supplied mechanism, even when skipped. Use skipped_reason_zh '
+        'to explain in Simplified Chinese which specific evidence slot is missing. '
+        'For applicable mechanisms return: pattern_id, on_screen_text, voiceover, first_shot, '
         'on_screen_text_zh, voiceover_zh, first_shot_zh, evidence_ids, skipped_reason. '
         'The three _zh fields must be faithful Simplified Chinese translations of the matching English fields. '
         'Both English text fields must be at most 10 words and name a concrete person, event, decision, or change. '
@@ -219,32 +233,47 @@ def generate_hooks(game, event, topic_type):
     allowed = {row["id"] for row in evidence}
     known = {row["id"] for row in patterns}
     accepted = []
+    failures = []
+    seen = set()
     for row in result.get("hooks", []):
-        if not isinstance(row, dict) or row.get("pattern_id") not in known or row.get("skipped_reason"):
+        if not isinstance(row, dict) or row.get("pattern_id") not in known:
+            continue
+        ident = row["pattern_id"]
+        seen.add(ident)
+        if row.get("skipped_reason"):
+            failures.append({"pattern_id": ident, "stage": "source",
+                             "reason": row.get("skipped_reason_zh") or "原帖未提供该手法需要的具体细节或对照项。"})
             continue
         ids = row.get("evidence_ids")
         fields = (row.get("on_screen_text"), row.get("voiceover"), row.get("first_shot"))
         if not isinstance(ids, list) or not ids or any(type(ident) is not int or ident not in allowed for ident in ids):
+            failures.append({"pattern_id": ident, "stage": "format", "reason": "缺少有效的原帖引用。"})
             continue
         if any(not isinstance(value, str) or not value.strip() for value in fields):
+            failures.append({"pattern_id": ident, "stage": "format", "reason": "屏幕字、配音或首镜缺失。"})
             continue
         translations = (row.get("on_screen_text_zh"), row.get("voiceover_zh"), row.get("first_shot_zh"))
         if any(not isinstance(value, str) or not re.search(r"[\u3400-\u9fff]", value) for value in translations):
+            failures.append({"pattern_id": ident, "stage": "format", "reason": "生成结果缺少完整中文释义。"})
             continue
         if (len(re.findall(r"\b[\w'-]+\b", fields[0])) > 10
                 or len(re.findall(r"\b[\w'-]+\b", fields[1])) > 9
                 or re.sub(r"\W+", "", fields[0].casefold()) == re.sub(r"\W+", "", fields[1].casefold())
                 or any(re.search(r"[\u3400-\u9fff]", value) for value in fields[:2])):
+            failures.append({"pattern_id": ident, "stage": "format", "reason": "英文长度、语言或屏幕字与配音重复未通过检查。"})
             continue
         claim = " ".join(fields[:2])
         if (re.search(r"\b(?:everyone|all fans|endlessly|constantly|viral)\b", claim, re.I)
                 or len(ids) < 2 and re.search(r"\bplayers\b", claim, re.I)):
+            failures.append({"pattern_id": ident, "stage": "claim", "reason": "用少量原帖概括全体玩家或使用了未经证实的热度说法。"})
             continue
         accepted.append({**row, "topic_type": topic_type, "title": row["on_screen_text"],
                          "structure_label": HOOK_MECHANISMS[row["pattern_id"]]["label_zh"],
                          "opening_line": row["voiceover"], "first_three_seconds": row["first_shot"],
                          "payoff": event.get("angle_en") or event.get("angle") or "Explain the cited player decision."})
-    if not accepted:
+    for ident in known - seen:
+        failures.append({"pattern_id": ident, "stage": "format", "reason": "生成模型没有返回这一手法的结果。"})
+    if not accepted and diagnostics is None:
         raise ValueError("No hook passed evidence, English, and length checks")
     review = chat(
         'Independently review each English short-video opening against only its specifically cited source posts. '
@@ -252,15 +281,25 @@ def generate_hooks(game, event, topic_type):
         'that cannot be made from official footage, user-owned footage, or original text. '
         'Also reject an opening if its mechanism applies_when or required slots are not met by its cited posts. '
         'Check that the proposed storyboard can answer the opening. '
-        'Return JSON {"reviews":[{"pattern_id":"","supported":true,"reason":""}]}.',
+        'For each rejected hook, give a specific reason_zh in Simplified Chinese and say whether '
+        'the source lacks the needed detail or the proposed wording overclaims it. '
+        'Return JSON {"reviews":[{"pattern_id":"","supported":true,"reason_zh":""}]}.',
         {"topic": event.get("title_zh") or event.get("title"), "evidence": evidence,
-         "mechanisms": patterns, "hooks": accepted})
-    decisions = {row.get("pattern_id"): row.get("supported") is True
-                 for row in review.get("reviews", []) if isinstance(row, dict)}
-    accepted = [row for row in accepted if decisions.get(row["pattern_id"]) is True]
-    if not accepted:
+         "mechanisms": patterns, "hooks": accepted}) if accepted else {"reviews": []}
+    decisions = {row.get("pattern_id"): row for row in review.get("reviews", []) if isinstance(row, dict)}
+    reviewed = []
+    for row in accepted:
+        decision = decisions.get(row["pattern_id"], {})
+        if decision.get("supported") is True:
+            reviewed.append(row)
+        else:
+            failures.append({"pattern_id": row["pattern_id"], "stage": "review",
+                             "reason": decision.get("reason_zh") or "独立核查未确认该句与引文相符。"})
+    if diagnostics is not None:
+        diagnostics.extend(failures)
+    if not reviewed and diagnostics is None:
         raise ValueError("No opening passed the independent evidence check")
-    return accepted
+    return reviewed
 
 
 def selected_preset(game, references, prefer_preset=False, *, selected=None):

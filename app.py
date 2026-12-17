@@ -18,7 +18,7 @@ from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
 from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, default_hooks,
-                           generate_hooks, infer_type, revise_hook, selected_preset)
+                           generate_hooks, infer_type, revise_hook, selected_preset, topic_type_eligible)
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
 from media_workspace import show as show_media_library, upload_source
 from quality import summarize
@@ -429,7 +429,7 @@ elif node == "hooks":
     if topic:
         with st.container(key="default-hook", border=True):
             st.subheader(t("Opening hook"))
-            st.caption(t("A source-linked default is ready. Generate more options if needed; default structures are not performance-validated."))
+            st.caption(t("Three editorial drafts are available. Verify specific claims and footage or generate evidence-checked alternatives."))
             kind = st.selectbox(t("Topic type"), list(TYPE_LABELS),
                                 index=list(TYPE_LABELS).index(infer_type(topic)),
                                 format_func=lambda item: t(TYPE_LABELS[item]), key=f"hook-type-{game}")
@@ -437,22 +437,32 @@ elif node == "hooks":
                                              "evidence_ids": [row.get("id") for row in topic.get("evidence", [])]},
                                             sort_keys=True, ensure_ascii=False).encode())
             if (state.get("hook_options_type") != kind or state.get("hook_options_topic") != hook_topic_key
-                    or state.get("hook_schema_revision") != "mechanisms-v1"):
+                    or state.get("hook_schema_revision") != "mechanisms-v2"):
                 state.pop("hook_options", None)
+                state.pop("hook_diagnostics", None)
                 state.pop("chosen_hook", None)
                 state.pop("hook_revisions", None)
                 state["hook_options_type"] = kind
                 state["hook_options_topic"] = hook_topic_key
-                state["hook_schema_revision"] = "mechanisms-v1"
+                state["hook_schema_revision"] = "mechanisms-v2"
             st.caption(t("Available mechanisms: {names}", names=" · ".join(
                 HOOK_MECHANISMS[ident]["label_zh"] for ident in MECHANISMS_BY_TYPE[kind])))
-            if st.button(t("Generate evidence-based hooks"), type="primary", key=f"generate-hooks-{game}"):
+            eligible = topic_type_eligible(topic, kind)
+            if not eligible:
+                st.warning(t("This topic has no cited banner or pull decision. Choose another topic type or add direct evidence."))
+            if st.button(t("Generate evidence-based hooks"), type="primary", key=f"generate-hooks-{game}",
+                         disabled=not eligible):
                 try:
-                    state["hook_options"] = step(state, "Hook writer", lambda: generate_hooks(game, topic, kind))
+                    hook_diagnostics = []
+                    state["hook_options"] = step(state, "Hook writer", lambda: generate_hooks(
+                        game, topic, kind, diagnostics=hook_diagnostics))
+                    state["hook_diagnostics"] = hook_diagnostics
                     state["hook_options_type"] = kind
                     state["hook_options_topic"] = hook_topic_key
-                    state["hook_schema_revision"] = "mechanisms-v1"
+                    state["hook_schema_revision"] = "mechanisms-v2"
                     state.pop("chosen_hook", None)
+                    if not state["hook_options"]:
+                        st.warning(t("No additional hook passed. See the reasons below; default drafts remain available."))
                 except ValueError as exc:
                     if str(exc) in {"No opening passed the independent evidence check",
                                     "No hook passed evidence, English, and length checks"}:
@@ -461,6 +471,13 @@ elif node == "hooks":
                         report_error(exc)
                 except (KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
+            if state.get("hook_diagnostics"):
+                with st.expander(t("Why some hook approaches were rejected")):
+                    for item in state["hook_diagnostics"]:
+                        label = HOOK_MECHANISMS.get(item["pattern_id"], {}).get("label_zh", item["pattern_id"])
+                        stage = {"source": t("Missing source detail"), "format": t("Generation format failed"),
+                                 "claim": t("Unsupported claim"), "review": t("Independent review rejected")}
+                        st.write(f"**{label}** · {stage.get(item['stage'], item['stage'])}：{item['reason']}")
             generated = [row for row in state.get("hook_options", [])
                          if all(row.get(field) for field in ("on_screen_text_zh", "voiceover_zh", "first_shot_zh"))]
             options = [*default_hooks(game, topic, kind), *generated]
@@ -472,7 +489,7 @@ elif node == "hooks":
                 proposal = options[selected_hook]
                 proposal = state.get("hook_revisions", {}).get(selected_hook, proposal)
                 if proposal.get("source_kind") == "editorial_default":
-                    st.caption(t("Editorial default · source-linked, performance not verified"))
+                    st.caption(t("Editorial draft · source IDs identify the topic; they do not verify every hook claim"))
                 st.markdown(f"**{t('On-screen text')}** · {proposal['on_screen_text']}")
                 if st.session_state.get("interface-language") == "zh" and proposal.get("on_screen_text_zh"):
                     st.caption(t("Chinese translation · {text}", text=proposal["on_screen_text_zh"]))
@@ -483,6 +500,15 @@ elif node == "hooks":
                 if st.session_state.get("interface-language") == "zh" and proposal.get("first_shot_zh"):
                     st.caption(t("Chinese translation · {text}", text=proposal["first_shot_zh"]))
                 st.caption(t("Source post IDs: {ids}", ids=", ".join(map(str, proposal["evidence_ids"]))))
+                with st.expander(t("Cited source excerpts")):
+                    matching = [row for row in topic.get("evidence", [])
+                                if row.get("id") in proposal.get("evidence_ids", [])]
+                    for row in matching:
+                        excerpt = str(row.get("quote") or row.get("text") or "").strip()
+                        if excerpt:
+                            st.write(f"#{row['id']} · {excerpt[:350]}")
+                        if row.get("url"):
+                            st.link_button(t("Open original post"), row["url"], key=f"hook-source-{game}-{row['id']}")
                 with st.expander(t("Edit this opening or change its phrasing")):
                     with st.form(key=f"edit-hook-{game}-{kind}-{selected_hook}-{state.get('hook_edit_version', 0)}"):
                         edited_screen = st.text_input(t("On-screen text"), value=proposal["on_screen_text"])

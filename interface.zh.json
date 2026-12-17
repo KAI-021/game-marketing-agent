@@ -510,6 +510,16 @@
   "What's happening with X?": "X 发生了什么？",
   "Original title card naming Point of Divergence": "原创标题卡，明确写出《分歧点》",
   "Generate evidence-based hooks": "生成有证据的钩子",
+  "No additional hook passed. See the reasons below; default drafts remain available.": "这次没有新增钩子通过核查。请查看下方各手法的具体原因；默认草案仍可参考。",
+  "This topic has no cited banner or pull decision. Choose another topic type or add direct evidence.": "关联原帖没有卡池或抽卡取舍证据，不能套用抽卡钩子。请选其他话题类型，或补充直接证据。",
+  "No cited banner or pull decision supports this topic type": "关联原帖没有卡池或抽卡取舍证据。",
+  "Why some hook approaches were rejected": "各钩子手法未通过的原因",
+  "Cited source excerpts": "关联原帖摘录",
+  "Open original post": "查看原帖",
+  "Missing source detail": "原帖缺少具体信息",
+  "Generation format failed": "生成格式未通过",
+  "Unsupported claim": "说法缺少依据",
+  "Independent review rejected": "独立核查未通过",
   "Edit this opening or change its phrasing": "修改这个钩子或换个说法",
   "Change the phrasing (optional)": "换个说法（可选）",
   "More conversational; avoid a question": "更口语一点；不要用问句",
@@ -545,6 +555,8 @@
   "Choose the hook": "选择开场钩子",
   "{count} recommended topic slots": "固定展示 {count} 个选题",
   "Early lead · verify evidence before production": "待观察 · 制作前请核实证据",
-  "A source-linked default is ready. Generate more options if needed; default structures are not performance-validated.": "已提供可直接选用、关联原帖的默认钩子；需要更多方案时再生成。默认结构的播放效果尚未验证。",
-  "Editorial default · source-linked, performance not verified": "默认钩子 · 关联原帖，播放效果未验证"
+  "A source-linked default is ready. Generate more options if needed; default structures are not performance-validated.": "已提供三个默认草案；具体说法和画面仍需核实，或点击生成有证据的钩子。",
+  "Three editorial drafts are available. Verify specific claims and footage or generate evidence-checked alternatives.": "已提供三个默认草案；具体说法和画面仍需核实，或点击生成有证据的钩子。",
+  "Editorial default · source-linked, performance not verified": "默认钩子 · 关联原帖，播放效果未验证",
+  "Editorial draft · source IDs identify the topic; they do not verify every hook claim": "默认草案 · 原帖编号仅说明话题来源，不代表每句钩子已获证实"
 }
