@@ -1,4 +1,5 @@
 import base64
+from collections import deque
 from io import BytesIO
 from pathlib import Path
 import tempfile
@@ -16,8 +17,20 @@ FRAME_HEIGHT = 146
 
 
 def spread_windows(rows):
-    early = rows[::max(1, (len(rows) + 2) // 3)]
-    return early + [name for name in rows if name not in early]
+    if len(rows) <= 2:
+        return rows
+    # Cover the beginning, middle, and end before spending the limited image
+    # budget on nearby windows from the same uploaded file.
+    order = [0, len(rows) - 1]
+    intervals = deque([(1, len(rows) - 2)])
+    while intervals:
+        left, right = intervals.popleft()
+        if left > right:
+            continue
+        middle = (left + right) // 2
+        order.append(middle)
+        intervals.extend(((left, middle - 1), (middle + 1, right)))
+    return [rows[index] for index in order]
 
 
 def candidate_names(scenes, clips):
@@ -47,7 +60,10 @@ def candidate_names(scenes, clips):
 
 def contact_sheet(path, clip, window_id):
     start, length = clip["start"], clip["length"]
-    positions = [round(start + index * (length - 0.4) / 12, 2) for index in range(13)]
+    # Inspect a compact region at sub-second intervals. A 30-second spread
+    # misses most 3-second shots in a finished montage.
+    sampled = min(length, 10)
+    positions = [round(start + index * (sampled - 0.4) / 12, 2) for index in range(13)]
     frames = {}
     sheet = Image.new("RGB", (FRAME_WIDTH * 4, (FRAME_HEIGHT + 22) * 4), "#101114")
     draw = ImageDraw.Draw(sheet)
@@ -106,8 +122,9 @@ def match_visual(game, scenes, clips):
             "Match requested shots to the actual visual evidence in the timestamped contact sheets. "
             "Keep each shot's requested duration. Return a match only if the sampled images visibly support "
             "the requested subject and action. Use at least two distinct frames for every match, in chronological "
-            "order. Do not assume what happens between frames or rely on a filename. If the visual is a montage, "
-            "needs multiple files, is unclear, or is absent, omit that shot. "
+            "order. The uploaded source may itself be an edited montage: find a continuous matching segment "
+            "inside it, and ignore cuts elsewhere in the file. Do not assume what happens between frames or "
+            "rely on a filename. If no continuous segment visibly supports the action, omit that shot. "
             "Return exactly one suggestion per supported shot as JSON "
             '{"matches":[{"shot":1,"window":"W1","frames":["W1F1","W1F2"],"observation":""}]}. '
             "Cite only frame IDs printed on that window. The observation should describe just what is visible.",
@@ -145,6 +162,9 @@ def match_visual(game, scenes, clips):
         row = {"Shot": scene["scene"], "Status": "Visual candidate" if timestamps else "Missing visual match",
                "Asset": scene["asset"], "Source start (s)": round(scene["start"], 2) if timestamps else None,
                "Evidence (s)": ", ".join(f"{time:.2f}" for time in timestamps),
-               "Observation": observation.strip()[:500] if timestamps else "No valid visual evidence in the sampled windows."}
+               "Observation": observation.strip()[:500] if timestamps else (
+                   "No decodable frames were sampled from this upload." if not windows else
+                   "The sampled frames did not verify this exact shot; choose its clip and in-point manually below."
+               )}
         audit.append(row)
     return scenes, audit

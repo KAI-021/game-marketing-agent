@@ -813,9 +813,13 @@ if node == "review":
         visual_scenes, visual_audit = state.get("visual_matches", (draft["scenes"], []))
         suggestions = copy.deepcopy(visual_scenes)
         if visual_audit:
-            st.dataframe(visual_audit, hide_index=True,
+            displayed_audit = [{**row, "Status": t(row["Status"]),
+                                "Observation": t(row["Observation"])} for row in visual_audit]
+            st.dataframe(displayed_audit, hide_index=True,
                          column_config=labels_for("Shot", "Status", "Asset", "Source start (s)",
                                                   "Evidence (s)", "Observation"))
+            if not any(row["Asset"] for row in visual_audit):
+                st.info(t("Automatic matching found no verified shot. Your upload is still available: select its clip and start time in the rough-cut table below."))
         missing = [{"Shot": row["scene"], "Needed visual": row["visual"], "Duration (s)": row["seconds"]}
                    for row in suggestions if not row["asset"]]
         st.caption(t("Reusable footage matches {matched} of {total} shots.",

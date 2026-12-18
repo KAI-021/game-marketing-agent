@@ -125,7 +125,10 @@ def windows(items):
     result = {}
     for item in items:
         duration = item["duration"]
-        for start in range(0, min(3600, int(duration) + 1), 15):
+        # Short edited videos need tighter in-points so a 3-second shot is not
+        # skipped between coarse 15-second candidate windows.
+        stride = 5 if duration <= 90 else 15
+        for start in range(0, min(3600, int(duration) + 1), stride):
             length = min(30, duration - start)
             if length >= 3:
                 name = f"{item['title']} · {start}s · {item['digest'][:8]}"

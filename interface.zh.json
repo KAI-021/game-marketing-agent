@@ -585,5 +585,10 @@
   "Generation failed; the storyboard below is the previous draft.": "本次生成失败；下方是上一次的分镜。",
   "Next: upload your gameplay clips, assign one clip to each shot, render a rough cut, then download the MP4.": "接下来：上传实机素材，为每镜选择片段，生成粗剪，再下载 MP4。",
   "You can assign clips manually in the Media column below; automatic matching is optional.": "可以直接在下方「素材」列给每镜选片段；自动匹配不是必需步骤。",
-  "Download MP4": "下载 MP4"
+  "Download MP4": "下载 MP4",
+  "Visual candidate": "找到候选画面",
+  "Missing visual match": "未自动匹配",
+  "No decodable frames were sampled from this upload.": "上传素材未能抽取可解码画面，请检查视频文件。",
+  "The sampled frames did not verify this exact shot; choose its clip and in-point manually below.": "抽帧没有核实这一镜；可在下方手动选择素材和起点。",
+  "Automatic matching found no verified shot. Your upload is still available: select its clip and start time in the rough-cut table below.": "自动匹配未找到可核实镜头；上传的视频仍在素材库，可在下方粗剪表手动选择片段和起点。"
 }
