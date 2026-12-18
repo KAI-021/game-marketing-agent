@@ -936,7 +936,7 @@ if node == "review":
                                     t("Media"), options=["", *credits], required=True)},
                                 key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}-{sha(json.dumps([row['asset'] for row in initial]).encode())[:10]}")
         current = [{**ref, **row} for ref, row in zip(initial, edited)]
-        adjusted_starts = []
+        held_tails = []
         timing_issues = []
         for row in current:
             name = row["asset"]
@@ -946,20 +946,15 @@ if node == "review":
                 continue
             duration = float(library_clips[name]["duration"])
             length = float(row["seconds"])
-            if length > duration + 0.05:
-                timing_issues.append(t("Shot {shot}: this clip is shorter than the shot ({available:.2f}s < {needed:.2f}s).",
-                                       shot=row["scene"], available=duration, needed=length))
-                continue
-            maximum = max(0.0, duration - length)
             start = float(row["start"])
-            if start > maximum + 0.05:
-                row["start"] = round(maximum, 2)
-                adjusted_starts.append(t("Shot {shot}: start adjusted from {old:.2f}s to {new:.2f}s so the full shot fits.",
-                                         shot=row["scene"], old=start, new=row["start"]))
-            elif start < 0:
-                timing_issues.append(t("Shot {shot}: the start time cannot be negative.", shot=row["scene"]))
-        if adjusted_starts:
-            st.info("\n\n".join(adjusted_starts))
+            if start < 0 or start >= duration:
+                timing_issues.append(t("Shot {shot}: choose a start between 0 and {end:.2f}s.",
+                                       shot=row["scene"], end=duration))
+            elif start + length > duration + 0.05:
+                held_tails.append(t("Shot {shot}: the final frame will hold for {extra:.2f}s; your {start:.2f}s start stays unchanged.",
+                                    shot=row["scene"], extra=start + length - duration, start=start))
+        if held_tails:
+            st.info("\n\n".join(held_tails))
         if timing_issues:
             st.warning("\n\n".join(timing_issues))
         voice_options = ["nova", "shimmer", "alloy"]
@@ -985,7 +980,7 @@ if node == "review":
         all_approved = text_confirmed and not draft.get("blocked", False) and not timing_issues and all(
             row["asset"] in assets or (
                 row["asset"] in library_clips
-                and 0 <= float(row["start"]) <= library_clips[row["asset"]]["duration"] - float(row["seconds"]) + 0.05
+                and 0 <= float(row["start"]) < library_clips[row["asset"]]["duration"]
             )
             for row in current
         )

@@ -440,7 +440,12 @@ def caption(text, output, attribution="", picture_bottom=1280):
 def content_crop(path, start, folder):
     """Trim substantial baked-in black margins before fitting source footage."""
     frame = folder / "crop-probe.png"
+    frame.unlink(missing_ok=True)
     ffmpeg(["-ss", str(start + 0.5), "-i", path.name, "-frames:v", "1", frame.name], folder)
+    if not frame.exists():
+        ffmpeg(["-ss", str(start), "-i", path.name, "-frames:v", "1", frame.name], folder)
+    if not frame.exists():
+        raise ValueError("The selected clip has no decodable frame at the chosen start time")
     with Image.open(frame) as still:
         gray = still.convert("L")
         width, height = gray.size
