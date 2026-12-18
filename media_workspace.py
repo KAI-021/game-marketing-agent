@@ -44,12 +44,26 @@ def upload_source(game, location):
             entries.append((file, title, "Self-recorded" if local else source, credit, permission, tags))
         submitted = st.form_submit_button(t("Save files to editing library"))
     if submitted:
+        results = {"received": len(entries), "saved": 0, "duplicates": [], "failed": []}
         for file, *details in entries:
             try:
                 added = save_media(game, file.getvalue(), *(value.strip() for value in details))
-                st.success(f"{file.name} · {t('Saved' if added else 'Already in the library')}")
+                if added:
+                    results["saved"] += 1
+                else:
+                    results["duplicates"].append(file.name)
             except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
-                st.error(f"{file.name} · {exc}")
+                results["failed"].append(f"{file.name}: {exc}")
+        st.session_state[f"{prefix}-results"] = results
+    results = st.session_state.get(f"{prefix}-results")
+    if results:
+        st.info(t("Upload batch: {received} received, {saved} saved, {duplicates} duplicates, {failed} failed.",
+                  received=results["received"], saved=results["saved"],
+                  duplicates=len(results["duplicates"]), failed=len(results["failed"])))
+        for name in results["duplicates"]:
+            st.caption(t("{name}: identical video content is already in the editing library.", name=name))
+        for error in results["failed"]:
+            st.error(error)
 
 
 def show(game, *, allow_upload=True):

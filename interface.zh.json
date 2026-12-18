@@ -606,5 +606,7 @@
   "Import backup as a new project": "将备份导入为新项目",
   "Some saved media is unavailable; reupload the original files before rendering.": "部分已分配素材目前不可用；请重新上传原视频后再生成粗剪。",
   "Title suggestion": "标题提示的素材",
-  "The title suggests this source, but no matching timestamp was verified. Choose an in-point manually below.": "标题提示这段素材可能相关，但尚未核实具体时间点；请在下方手动选择起点。"
+  "The title suggests this source, but no matching timestamp was verified. Choose an in-point manually below.": "标题提示这段素材可能相关，但尚未核实具体时间点；请在下方手动选择起点。",
+  "Upload batch: {received} received, {saved} saved, {duplicates} duplicates, {failed} failed.": "本批收到 {received} 个视频，保存 {saved} 个，内容重复 {duplicates} 个，失败 {failed} 个。",
+  "{name}: identical video content is already in the editing library.": "{name}：相同内容的视频已在剪辑素材库中。"
 }
