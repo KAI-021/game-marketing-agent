@@ -511,8 +511,8 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
             if voice_key not in voices:
                 voices[voice_key] = speech(line, voice)
             recorded = voices[voice_key]
-            with wave.open(io.BytesIO(recorded), "rb") as voice:
-                duration = voice.getnframes() / voice.getframerate()
+            with wave.open(io.BytesIO(recorded), "rb") as audio_reader:
+                duration = audio_reader.getnframes() / audio_reader.getframerate()
             if duration / pace > length:
                 raise ValueError(f"Shot {scene['scene']} narration is {duration:.1f}s. Extend the shot or shorten the line.")
             source = assets[scene["asset"]]
