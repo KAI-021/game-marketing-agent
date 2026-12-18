@@ -1030,7 +1030,7 @@ if node == "review":
                 try:
                     with st.spinner(t("Generating narration, captions, and rough cut")):
                         rendered = step(state, "Narration, captions, and rough cut",
-                                        lambda: v.render(current, selected_assets(), state["voices"],
+                                        lambda: v.render(current, selected_assets(), state.setdefault("voices", {}),
                                                          credits=credits, voice=voice_choice,
                                                          pace=pace_choice, background_music=music_bytes,
                                                          music_volume=music_volume))
@@ -1049,7 +1049,7 @@ if node == "review":
                 try:
                     with st.spinner(t("Rendering edited cut")):
                         finished = step(state, "Edited cut",
-                                        lambda: v.render(current, selected_assets(), state["voices"],
+                                        lambda: v.render(current, selected_assets(), state.setdefault("voices", {}),
                                                          credits=credits, voice=voice_choice,
                                                          pace=pace_choice, background_music=music_bytes,
                                                          music_volume=music_volume))
