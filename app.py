@@ -941,15 +941,6 @@ if node == "review":
                                     t("Media"), options=["", *credits], required=True)},
                                 key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}-{sha(json.dumps([row['asset'] for row in initial]).encode())[:10]}")
         current = [{**ref, **row} for ref, row in zip(initial, edited)]
-        voice_options = ["nova", "shimmer", "alloy"]
-        voice_choice = st.selectbox(t("Narration voice"), voice_options,
-                                    index=voice_options.index(state.get("voice_choice", "nova")),
-                                    key=f"narration-voice-{game}")
-        pace_options = [1.0, 1.15, 1.25, 1.4]
-        pace_choice = st.select_slider(t("Narration speed"), options=pace_options,
-                                       value=state.get("pace_choice", 1.25),
-                                       key=f"narration-speed-{game}")
-        state["voice_choice"], state["pace_choice"] = voice_choice, pace_choice
         original_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in draft["scenes"]}
         edited_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in current}
         text_confirmed = True
@@ -980,8 +971,6 @@ if node == "review":
         selected_names = {row["asset"] for row in current}
         signature = sha(json.dumps({
             "layout": v.layout(current),
-            "voice": voice_choice,
-            "pace": pace_choice,
             "credits": {name: credits[name] for name in selected_names if name in credits},
             "assets": {name: sha(assets[name]) for name in selected_names if name in assets},
             "library": {name: library_clips[name]["digest"] for name in selected_names if name in library_clips},
@@ -993,9 +982,7 @@ if node == "review":
                 try:
                     with st.spinner(t("Generating narration, captions, and rough cut")):
                         rendered = step(state, "Narration, captions, and rough cut",
-                                        lambda: v.render(current, selected_assets(), state["voices"],
-                                                         credits=credits, voice=voice_choice,
-                                                         pace=pace_choice))
+                                        lambda: v.render(current, selected_assets(), state["voices"], credits=credits))
                     state["rough"] = rendered
                     state["preview"] = (signature, rendered)
                     state["before"] = current
@@ -1011,9 +998,7 @@ if node == "review":
                 try:
                     with st.spinner(t("Rendering edited cut")):
                         finished = step(state, "Edited cut",
-                                        lambda: v.render(current, selected_assets(), state["voices"],
-                                                         credits=credits, voice=voice_choice,
-                                                         pace=pace_choice))
+                                        lambda: v.render(current, selected_assets(), state["voices"], credits=credits))
                     state["preview"] = (signature, finished)
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
