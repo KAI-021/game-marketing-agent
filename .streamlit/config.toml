@@ -1,21 +1,2 @@
-[theme]
-base = "light"
-primaryColor = "#315F9E"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F7FD"
-textColor = "#20364E"
-font = "Geist"
-headingFont = "Geist"
-
-[[theme.fontFaces]]
-family = "Geist"
-url = "app/static/geist.ttf"
-weight = "100 900"
-
 [server]
-headless = true
-maxUploadSize = 200
-enableStaticServing = true
-
-[browser]
-gatherUsageStats = false
+fileWatcherType = "none"
