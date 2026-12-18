@@ -416,13 +416,13 @@ def ffmpeg(args, folder):
         raise ValueError("FFmpeg failed: " + (message[-1][:160] if message else str(result.returncode)))
 
 
-def caption(text, output, attribution=""):
+def caption(text, output, attribution="", picture_bottom=1280):
     canvas = Image.new("RGBA", (720, 1280))
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.load_default(size=34)
     lines = "\n".join(textwrap.wrap(text, width=35))
     left, top, right, bottom = draw.multiline_textbbox((0, 0), lines, font=font, spacing=6)
-    y = 1130 - (bottom - top) // 2
+    y = min(1130, picture_bottom - 78) - (bottom - top) // 2
     draw.rounded_rectangle((24, y - 16, 696, y + bottom - top + 22), 16, fill=(0, 0, 0, 200))
     draw.multiline_text((360 - (right - left) // 2, y), lines, font=font, spacing=6,
                         align="center", fill="white")
@@ -437,7 +437,35 @@ def caption(text, output, attribution=""):
     canvas.save(output)
 
 
-def speech(text):
+def content_crop(path, start, folder):
+    """Trim substantial baked-in black margins before fitting source footage."""
+    frame = folder / "crop-probe.png"
+    ffmpeg(["-ss", str(start + 0.5), "-i", path.name, "-frames:v", "1", frame.name], folder)
+    with Image.open(frame) as still:
+        gray = still.convert("L")
+        width, height = gray.size
+        small = gray.resize((min(width, 320), min(height, 320)))
+    sw, sh = small.size
+    pixels = small.load()
+    rows = [y for y in range(sh) if sum(pixels[x, y] > 28 for x in range(sw)) / sw > 0.12]
+    if not rows:
+        return "", width, height
+    left_y, right_y = max(0, rows[0] - 2), min(sh, rows[-1] + 3)
+    cols = [x for x in range(sw) if sum(pixels[x, y] > 28 for y in range(left_y, right_y)) /
+            max(1, right_y - left_y) > 0.12]
+    if not cols:
+        return "", width, height
+    x1, x2 = max(0, cols[0] - 2), min(sw, cols[-1] + 3)
+    visible_area = (x2 - x1) * (right_y - left_y)
+    if not sw * sh * 0.10 <= visible_area <= sw * sh * 0.78:
+        return "", width, height
+    x, y = int(x1 * width / sw), int(left_y * height / sh)
+    w, h = int((x2 - x1) * width / sw), int((right_y - left_y) * height / sh)
+    w, h = min(width - x, w), min(height - y, h)
+    return f"crop={w}:{h}:{x}:{y},", w, h
+
+
+def speech(text, voice="nova"):
     provider, key = ai_provider(voice=True)
     if provider == "deepseek":
         pcm = http("https://api.deepseek.com/v1/tools/tts", key=key, binary=True, timeout=75,
@@ -452,10 +480,10 @@ def speech(text):
         return result.getvalue()
     return http("https://api.openai.com/v1/audio/speech", key=key, binary=True, timeout=75,
                 payload={"model": os.getenv("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
-                         "input": text, "voice": "alloy", "response_format": "wav"})
+                         "input": text, "voice": voice, "response_format": "wav"})
 
 
-def render(scenes, assets, voices=None, *, credits=None):
+def render(scenes, assets, voices=None, *, credits=None, voice="nova", pace=1.25):
     issues = check_script(scenes)
     if issues:
         raise ValueError(" / ".join(issues))
@@ -473,12 +501,13 @@ def render(scenes, assets, voices=None, *, credits=None):
         for number, scene in enumerate(ordered):
             length = float(scene["seconds"])
             line = scene["narration"]
-            if line not in voices:
-                voices[line] = speech(line)
-            recorded = voices[line]
+            voice_key = f"{voice}:{line}"
+            if voice_key not in voices:
+                voices[voice_key] = speech(line, voice)
+            recorded = voices[voice_key]
             with wave.open(io.BytesIO(recorded), "rb") as voice:
                 duration = voice.getnframes() / voice.getframerate()
-            if duration > length:
+            if duration / pace > length:
                 raise ValueError(f"Shot {scene['scene']} narration is {duration:.1f}s. Extend the shot or shorten the line.")
             source = assets[scene["asset"]]
             illustrated = source.startswith(b"\x89PNG\r\n\x1a\n")
@@ -486,11 +515,23 @@ def render(scenes, assets, voices=None, *, credits=None):
             path.write_bytes(source)
             (folder / f"voice{number}.wav").write_bytes(recorded)
             credit = (credits or {}).get(scene["asset"], {}).get("credit", "")
-            caption(scene["subtitle"], folder / f"caption{number}.png", credit)
+            if illustrated:
+                with Image.open(path) as still:
+                    content_width, content_height = still.size
+                crop = ""
+            else:
+                crop, content_width, content_height = content_crop(path, float(scene["start"]), folder)
+            picture_height = min(1280, int(720 * content_height / content_width))
+            picture_bottom = (1280 + picture_height) // 2
+            caption(scene["subtitle"], folder / f"caption{number}.png", credit, picture_bottom)
             output = f"scene{number}.mp4"
             # Extend the last frame when the selected clip ends before the scene.
-            filters = ("[0:v]scale=720:1280:force_original_aspect_ratio=decrease,"
-                       "pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,"
+            filters = (f"[0:v]{crop}split=2[backsrc][frontsrc];"
+                       "[backsrc]scale=720:1280:force_original_aspect_ratio=increase,"
+                       "crop=720:1280,boxblur=18:2[background];"
+                       "[frontsrc]scale=720:1280:force_original_aspect_ratio=decrease,"
+                       "setsar=1[foreground];"
+                       "[background][foreground]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,"
                        f"tpad=stop_mode=clone:stop_duration={length}[base];"
                        "[base][2:v]overlay=eof_action=repeat:format=auto[v]")
             input_options = ["-loop", "1", "-framerate", "30"] if illustrated else [
@@ -498,7 +539,7 @@ def render(scenes, assets, voices=None, *, credits=None):
             ffmpeg([*input_options, "-i", path.name,
                     "-i", f"voice{number}.wav", "-i", f"caption{number}.png",
                     "-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]",
-                    "-map", "1:a:0", "-af", "apad", "-t", str(length), "-c:v", "libx264",
+                    "-map", "1:a:0", "-af", f"atempo={pace},apad", "-t", str(length), "-c:v", "libx264",
                     "-pix_fmt", "yuv420p", "-preset", "veryfast", "-c:a", "aac",
                     "-ar", "48000", "-ac", "2", output], folder)
             files.append(f"file '{output}'")
