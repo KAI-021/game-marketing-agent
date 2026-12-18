@@ -1050,12 +1050,8 @@ if node == "review":
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
         else:
-            with st.expander(t("Original rough cut")):
-                st.video(state["rough"])
-            st.caption(t("The original rough cut is fixed. Render the edited preview below to hear a changed voice or speed."))
-            current_preview = state.get("preview")
-            up_to_date = bool(current_preview and current_preview[0] == signature)
-            if st.button(t("Preview edited cut"), type="primary", icon=":material/play_arrow:", key=f"preview-{game}", disabled=not all_approved or up_to_date):
+            st.caption(t("Change the narration, timing, subtitles, or music above, then regenerate the video."))
+            if st.button(t("Regenerate video"), type="primary", icon=":material/movie:", key=f"preview-{game}", disabled=not all_approved):
                 try:
                     with st.spinner(t("Rendering edited cut")):
                         finished = step(state, "Edited cut",
@@ -1066,6 +1062,9 @@ if node == "review":
                     state["preview"] = (signature, finished)
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
+            with st.expander(t("Original rough cut")):
+                st.video(state["rough"])
+            st.caption(t("The original rough cut is fixed. The regenerated video appears below."))
             if state.get("preview") and state["preview"][0] == signature:
                 st.video(state["preview"][1])
                 note = st.text_input(t("Review note (optional)"), key=f"note-{signature}")
