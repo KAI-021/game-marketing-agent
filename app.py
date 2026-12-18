@@ -1,4 +1,5 @@
 from time import perf_counter
+import importlib
 import precompute
 import copy
 import hashlib
@@ -30,6 +31,7 @@ from project_store import (backup_bytes, load_project, new_project_id, parse_bac
 from quality import summarize
 from reference_video import MAX_BYTES as MAX_REFERENCE_BYTES, inspect_reference
 import video as v
+v = importlib.reload(v)
 from visual_match import match_visual
 from workflow import shot_brief, step
 
