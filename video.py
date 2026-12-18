@@ -33,10 +33,10 @@ def featured_storyboard(event, hook_preset, references):
             (7, "Two Christmas costumes are waiting. Play the event, then choose the one you want.", "Choose one event costume",
              "Record both B-rarity event costume options in the in-game event preview.",
              "Show the tangible event reward early", [-20261210, -20261221]),
-            (7, "Glide through the winter town, and see where the snowy paths take you.", "Skate through the snow",
+            (7, "Glide through the winter town. See where the snowy paths take you.", "Skate through the snow",
              "Record actual skating in the Christmas public map; keep the player action visible.",
              "Show a distinct activity, not another scenery pan", [-20261217, -20261219]),
-            (9, "Stop by the Christmas market. Pick a gift, wrap it, and send a little surprise to a friend.", "Send a gift from the market",
+            (9, "Stop by the Christmas market. Pick a gift and wrap it. Send a little surprise to a friend.", "Send a gift from the market",
              "Record the in-game gift-wrapping and sending interaction at the Christmas market.",
              "Give the viewer another concrete reason to enter", [-20261220]),
             (7, "Then head back to the snow. Look closely at the words waiting there for you.", "What will you find?",
@@ -54,13 +54,13 @@ def featured_storyboard(event, hook_preset, references):
         (7, "Two Christmas costumes are waiting. Play the event, then choose the one you want.", "Choose one event costume",
          "Record the two B-rarity event costume options in the in-game event preview; frame both clearly.",
          "Show the concrete reward early", [-20261210, -20261221]),
-        (7, "Visit the Christmas market, wrap a gift, and send it to a friend.", "Send a gift from the market",
+        (7, "Visit the Christmas market. Wrap a gift and send it to a friend.", "Send a gift from the market",
          "Record your own in-game gift-wrapping and sending interaction at the Christmas market.",
          "Show a different action the viewer can try", [-20261220]),
-        (9, "Complete the event tasks and collect your coins. Then choose the one Christmas costume you want to claim.", "One costume, your choice",
+        (9, "Complete the event tasks. Collect your coins. Then choose the one Christmas costume you want to claim.", "One costume, your choice",
          "Record the in-game event task and costume selection UI; keep the one-of-two choice readable.",
          "Explain the actual path to the reward without implying both costumes are claimable", [-20261221]),
-        (7, "Take one more look at both costumes. Which one would you choose to take home?", "Which one is yours?",
+        (7, "Take one more look at both costumes. Which one would you choose?", "Which one is yours?",
          "Hold the two B-rarity event costume previews side by side using your own in-game captures.",
          "Invite one clear decision and a return to the game", [-20261210]),
     ]
@@ -229,8 +229,8 @@ def draft(event, references, assets, *, hook_preset=None):
                 'A source citation is internal fact provenance; it does NOT mean the source post should appear on screen. '
                 'Never turn a cited player comment into a screenshot, quote card, or narrated reaction in a promotional video. '
                 'Prefer inviting, second-person lines over dates, update summaries, official announcements, or audience polling. '
-                'Match narration to each shot length: a 3-second hook can be 4–8 words, a 7-second shot needs roughly 10–15 words, and a 9-second shot needs roughly 14–20 words. '
-                'Use two short connected sentences when useful. Give the voice something meaningful to say across the shot without repeating the caption or narrating every visible action. '
+                'Match narration to shot length at about one spoken sentence per three seconds: one sentence for a 3-second hook, two sentences for a 6–7-second shot, and three sentences for an 8–10-second shot. '
+                'Keep each sentence short enough to speak clearly in its time slot. Give the voice something meaningful to say without repeating the caption or narrating every visible action. '
                 'If a source only reports anticipation, it does not establish a playable feature; use the official feature evidence instead. '
                 'You are writing an English game marketing short for the approved topic, not a news bulletin. '
                 'Speak to the viewer; do not narrate what is visibly on screen. '
@@ -336,12 +336,19 @@ def check_script(scenes):
 
 
 def narration_pacing_feedback(scenes):
-    """Ask the writer to fill long shots, without blocking a human's shorter edit."""
+    """Ask the writer for one short sentence per roughly three seconds."""
     issues = []
     for scene in scenes[1:]:
         duration = float(scene["seconds"])
         words = len(re.findall(r"\b[\w'-]+\b", scene["narration"]))
         minimum = round(duration * 1.4)
+        sentence_count = len([part for part in re.split(r"[.!?]+", scene["narration"]) if part.strip()])
+        target = max(1, round(duration / 3))
+        if sentence_count != target:
+            issues.append(
+                f"Shot {scene['scene']} lasts {duration:g} seconds and needs {target} short spoken "
+                f"sentences; it currently has {sentence_count}. Keep one idea per sentence and use only sourced claims."
+            )
         if duration >= 6 and words < minimum:
             issues.append(
                 f"Shot {scene['scene']} has only {words} narration words for {duration:g} seconds. "
