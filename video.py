@@ -167,6 +167,12 @@ def script_review(result, context):
         'Use at most one announcement screenshot or text card in a promotional short. '
         'Check claims in narration and captions against the specifically cited evidence for that scene. '
         'Check the opening can hook the viewer in the first three seconds and date language is justified. '
+        'The first shot may last longer than three seconds when its payoff appears within its first three seconds. '
+        'Respect editor-selected shot lengths; suggest a stronger opening visual or line instead of shortening the shot. '
+        'Treat subjective pacing, hook strength, and marketing style as advice unless they conceal a concrete invalid claim. '
+        'An official announcement of an in-game activity or interaction supports a direction to record that real feature; '
+        'it does not require the announcement to document every frame of its interface. '
+        'Do not mark a close paraphrase of a sourced feature as unsupported solely because it uses promotional wording. '
         'Use the topic-specific play_concept to recommend an earlier payoff and varied shots. '
         'For a reward-led event, recommend bringing the reward on screen by the second shot. '
         'If scenes repeat the same action, setting, or message, recommend a concrete replacement from cited evidence. '
@@ -407,7 +413,7 @@ def review_human_revision(draft, event, edited_scenes):
 def regenerate_from_description(draft, event, edited_scenes, description):
     """Rewrite the script to fit editor-specified shot lengths and direction."""
     if not description.strip():
-        raise ValueError("Describe the changes you want before regenerating the storyboard.")
+        description = "Adapt narration and visual directions to the edited shot durations."
     edited_scenes = copy.deepcopy(edited_scenes)
     for shot, seconds in requested_durations_from_description(description).items():
         if 1 <= shot <= len(edited_scenes):
@@ -425,6 +431,8 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             "Use roughly one short spoken sentence per three seconds: 3s = one, 5–7s = two, 8–10s = three. "
             "For longer shots, use the nearest number of three-second beats. Do not pad with repeated wording. "
             "Preserve a human-selected hook's factual premise, but expand its line when the editor lengthens it. "
+            "Put a concrete, sourced opening payoff on screen within the first three seconds even if shot one is longer. "
+            "Use close paraphrases of documented features, avoiding invented actions or promised outcomes. "
             "Cite only the supplied evidence IDs and do not invent gameplay, rewards, or visuals. "
             "Return JSON with title and scenes, each scene containing seconds, narration, subtitle, visual, "
             "purpose, card_title, evidence_ids, and structure_ids. No commentary outside JSON.",

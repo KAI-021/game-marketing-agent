@@ -46,6 +46,28 @@ class StoryboardRegenerationTests(unittest.TestCase):
         self.assertEqual(video.narration_pacing_feedback(result["scenes"]), [])
         self.assertEqual(len(descriptions), 1)
 
+    def test_changed_duration_can_regenerate_without_a_written_description(self):
+        draft = {"title": "Winter event", "scenes": self._scenes([3, 7, 7, 9, 7])}
+        edited = copy.deepcopy(draft["scenes"])
+        edited[0]["seconds"] = 5
+
+        def fake_chat(prompt, context):
+            scenes = copy.deepcopy(context["requested_scenes"])
+            for scene in scenes:
+                scene["narration"] = "Look at the snowy town today. Choose a festive activity here."
+                if scene["seconds"] == 9:
+                    scene["narration"] += " Find another surprise in this place."
+            return {"scenes": scenes}
+
+        with patch.object(video, "chat", side_effect=fake_chat), patch.object(
+            video, "review_human_revision",
+            side_effect=lambda draft, event, scenes: {**draft, "scenes": scenes, "agent_audit": []},
+        ):
+            result = video.regenerate_from_description(draft, {"evidence": []}, edited, "")
+
+        self.assertEqual(result["scenes"][0]["seconds"], 5)
+        self.assertEqual(video.narration_pacing_feedback(result["scenes"]), [])
+
     @staticmethod
     def _scenes(durations):
         return [

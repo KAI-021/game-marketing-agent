@@ -799,12 +799,14 @@ if node == "writer":
                 revision_description = st.text_area(
                     t("Describe how to regenerate this storyboard"),
                     placeholder=t("Example: Make shot one 5 seconds. Give each 9-second shot three short spoken sentences."))
-                save_revision = st.form_submit_button(t("Save and review my revision"))
+                save_revision = st.form_submit_button(t("Save edits and adapt narration"))
                 regenerate_revision = st.form_submit_button(t("Regenerate from my description"), type="primary")
             if save_revision or regenerate_revision:
                 try:
                     updated = [{**scene, **row} for scene, row in zip(copy.deepcopy(draft["scenes"]), edited_rows)]
-                    if regenerate_revision:
+                    duration_changed = any(float(old["seconds"]) != float(new["seconds"])
+                                           for old, new in zip(draft["scenes"], updated))
+                    if regenerate_revision or duration_changed:
                         execute_revision = lambda: v.regenerate_from_description(
                             draft, state.get("hook_topic") or topic, updated, revision_description)
                     else:
