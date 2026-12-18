@@ -959,12 +959,18 @@ if node == "review":
             st.info("\n\n".join(held_tails))
         if timing_issues:
             st.warning("\n\n".join(timing_issues))
-        voice_options = ["shimmer", "nova", "alloy"]
+        voice_provider = (os.getenv("CAPSTONE_VOICE_PROVIDER") or
+                          os.getenv("CAPSTONE_TEXT_PROVIDER", "openai")).lower().strip()
+        voice_options = ["stella", "tide"] if voice_provider == "deepseek" else ["shimmer", "nova", "alloy"]
+        saved_voice = state.get("voice_choice")
+        default_voice = "stella" if voice_provider == "deepseek" else "shimmer"
         voice_choice = st.selectbox(t("Narration voice"), voice_options,
-                                    index=voice_options.index(state.get("voice_choice", "shimmer")),
+                                    index=voice_options.index(saved_voice if saved_voice in voice_options else default_voice),
                                     format_func=lambda name: t({"shimmer": "Female voice · Shimmer",
                                                                 "nova": "Female voice · Nova",
-                                                                "alloy": "Voice · Alloy"}[name]),
+                                                                "alloy": "Voice · Alloy",
+                                                                "stella": "Female voice · Stella",
+                                                                "tide": "Male voice · Tide"}[name]),
                                     key=f"narration-voice-{game}")
         pace_options = [1.0, 1.15, 1.25, 1.4]
         pace_choice = st.select_slider(t("Narration speed"), options=pace_options,
@@ -1017,6 +1023,7 @@ if node == "review":
         selected_names = {row["asset"] for row in current}
         signature = sha(json.dumps({
             "layout": v.layout(current),
+            "voice_provider": voice_provider,
             "voice": voice_choice,
             "pace": pace_choice,
             "music": sha(music_bytes) if music_bytes else "",
@@ -1045,6 +1052,7 @@ if node == "review":
         else:
             with st.expander(t("Original rough cut")):
                 st.video(state["rough"])
+            st.caption(t("The original rough cut is fixed. Render the edited preview below to hear a changed voice or speed."))
             current_preview = state.get("preview")
             up_to_date = bool(current_preview and current_preview[0] == signature)
             if st.button(t("Preview edited cut"), type="primary", icon=":material/play_arrow:", key=f"preview-{game}", disabled=not all_approved or up_to_date):

@@ -473,8 +473,10 @@ def content_crop(path, start, folder):
 def speech(text, voice="nova"):
     provider, key = ai_provider(voice=True)
     if provider == "deepseek":
+        if voice not in {"stella", "tide"}:
+            raise ValueError("Choose a DeepSeek voice supported by the selected provider")
         pcm = http("https://api.deepseek.com/v1/tools/tts", key=key, binary=True, timeout=75,
-                   payload={"text": text, "voice_id": os.getenv("DEEPSEEK_VOICE", "stella"),
+                   payload={"text": text, "voice_id": voice,
                             "format": "pcm"})
         if not pcm or len(pcm) % 2:
             raise ValueError("DeepSeek did not return complete 16-bit audio samples")
@@ -501,13 +503,14 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
     if any(not 0 <= float(scene["start"]) <= 3600 for scene in ordered):
         raise ValueError("Clip in-points must be between 0 and 3600 seconds")
     voices = voices if voices is not None else {}
+    voice_provider, _ = ai_provider(voice=True)
     with tempfile.TemporaryDirectory(prefix="capstone-") as temp:
         folder = Path(temp)
         files = []
         for number, scene in enumerate(ordered):
             length = float(scene["seconds"])
             line = scene["narration"]
-            voice_key = f"{voice}:{line}"
+            voice_key = f"{voice_provider}:{voice}:{line}"
             if voice_key not in voices:
                 voices[voice_key] = speech(line, voice)
             recorded = voices[voice_key]
