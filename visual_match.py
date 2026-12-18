@@ -1,5 +1,4 @@
 import base64
-from collections import deque
 from io import BytesIO
 from pathlib import Path
 import tempfile
@@ -15,23 +14,6 @@ MAX_WINDOWS = 8
 FRAMES_PER_WINDOW = 13
 FRAME_WIDTH = 252
 FRAME_HEIGHT = 146
-
-
-def spread_windows(rows):
-    if len(rows) <= 2:
-        return rows
-    # Cover the beginning, middle, and end before spending the limited image
-    # budget on nearby windows from the same uploaded file.
-    order = [0, len(rows) - 1]
-    intervals = deque([(1, len(rows) - 2)])
-    while intervals:
-        left, right = intervals.popleft()
-        if left > right:
-            continue
-        middle = (left + right) // 2
-        order.append(middle)
-        intervals.extend(((left, middle - 1), (middle + 1, right)))
-    return [rows[index] for index in order]
 
 
 def match_terms(text):
@@ -62,26 +44,24 @@ def title_candidates(scene, clips):
 
 
 def candidate_names(scenes, clips):
-    rankings = []
-    for scene in scenes:
-        terms = match_terms(scene["visual"] + " " + scene["narration"])
-        ranked = sorted(
-            (name for name, clip in clips.items() if clip["length"] >= float(scene["seconds"])),
-            key=lambda name: (-len(terms & match_terms(clips[name]["title"] + " " + clips[name]["tags"])),
-                              clips[name]["start"]),
-        )
-        grouped = {}
-        for name in ranked:
-            grouped.setdefault(clips[name]["digest"], []).append(name)
-        # Sample separate parts of long sources before adjacent overlapping windows.
-        spaced = [spread_windows(rows) for rows in grouped.values()]
-        rankings.append([group[index] for index in range(max(map(len, spaced), default=0))
-                         for group in spaced if index < len(group)])
+    by_source = {}
+    for name, clip in clips.items():
+        by_source.setdefault(clip["digest"], []).append(name)
     selected = {}
-    for index in range(max(map(len, rankings), default=0)):
-        for ranking in rankings:
-            if index < len(ranking):
-                selected[ranking[index]] = None
+    for scene in scenes:
+        ranked_sources = title_candidates(scene, clips)
+        if not ranked_sources:
+            ranked_sources = list(next(iter(rows)) for rows in by_source.values())
+        for source_name in ranked_sources:
+            rows = [name for name in by_source[clips[source_name]["digest"]]
+                    if clips[name]["length"] >= float(scene["seconds"])]
+            # Titles choose the file. Then scan successive 30-second regions
+            # of that file before spending the frame budget on other files.
+            regions = {}
+            for name in rows:
+                regions.setdefault(int(clips[name]["start"] // 30), name)
+            for name in regions.values():
+                selected[name] = None
                 if len(selected) == MAX_WINDOWS:
                     return list(selected)
     return list(selected)
@@ -147,17 +127,27 @@ def match_visual(game, scenes, clips):
 
     proposals = {}
     if windows:
+        preferred = {}
+        for scene in scenes:
+            titled = title_candidates(scene, clips)
+            digests = {clips[name]["digest"] for name in titled}
+            preferred[scene["scene"]] = [ident for ident, window in windows.items()
+                                          if not digests or clips[window["name"]]["digest"] in digests]
         result = chat(
             "Match requested shots to the actual visual evidence in the timestamped contact sheets. "
-            "Keep each shot's requested duration. Return a match only if the sampled images visibly support "
-            "the requested subject and action. Use at least two distinct frames for every match, in chronological "
-            "order. The uploaded source may itself be an edited montage: find a continuous matching segment "
+            "First use the file title to choose the likely video, then locate the action inside that video. "
+            "The preferred windows below identify likely files, not verified timestamps. "
+            "Keep each shot's requested duration. Return a match only if sampled images visibly support "
+            "the requested subject and action. Cite two distinct frames for moving actions; one clear frame "
+            "is enough for a static screen or text. Cite frames in chronological order. "
+            "The uploaded source may itself be an edited montage: find a continuous matching segment "
             "inside it, and ignore cuts elsewhere in the file. Do not assume what happens between frames or "
             "rely on a filename. If no continuous segment visibly supports the action, omit that shot. "
             "Return exactly one suggestion per supported shot as JSON "
             '{"matches":[{"shot":1,"window":"W1","frames":["W1F1","W1F2"],"observation":""}]}. '
             "Cite only frame IDs printed on that window. The observation should describe just what is visible.",
             {"shots": [{"shot": s["scene"], "visual": s["visual"], "seconds": s["seconds"]} for s in scenes],
+             "preferred_windows": preferred,
              "windows": {key: val["frames"] for key, val in windows.items()}},
             image_blocks=images,
         )
@@ -177,8 +167,11 @@ def match_visual(game, scenes, clips):
         observation = proposed.get("observation")
         citations = proposed.get("frames")
         timestamps = []
+        static = bool(match_terms(scene["visual"] + " " + scene["narration"]) &
+                      {"write", "costume", "screen", "text", "reward"})
         if (window and isinstance(observation, str) and observation.strip() and isinstance(citations, list)
-                and len(citations) >= 2 and all(isinstance(key, str) and key in window["frames"] for key in citations)):
+                and len(citations) >= (1 if static else 2)
+                and all(isinstance(key, str) and key in window["frames"] for key in citations)):
             times = [window["frames"][key] for key in citations]
             clip = clips[window["name"]]
             duration = float(scene["seconds"])
