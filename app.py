@@ -890,9 +890,23 @@ if node == "review":
         if visual_audit:
             displayed_audit = [{**row, "Status": t(row["Status"]),
                                 "Observation": t(row["Observation"])} for row in visual_audit]
-            st.dataframe(displayed_audit, hide_index=True,
-                         column_config=labels_for("Shot", "Status", "Asset", "Source start (s)",
-                                                  "Evidence (s)", "Observation"))
+            chosen_audit = st.data_editor(
+                displayed_audit, hide_index=True, num_rows="fixed",
+                disabled=["Shot", "Status", "Source start (s)", "Evidence (s)", "Observation"],
+                column_config={**labels_for("Shot", "Status", "Source start (s)",
+                                             "Evidence (s)", "Observation"),
+                               "Asset": st.column_config.SelectboxColumn(
+                                   t("Media"), options=["", *library_clips], required=False)},
+                key=f"visual-audit-{game}-{state['revision']}")
+            for scene, original, chosen in zip(suggestions, visual_audit, chosen_audit):
+                selected_asset = chosen["Asset"]
+                if selected_asset in library_clips and (selected_asset != original["Asset"] or not scene["asset"]):
+                    scene["asset"] = selected_asset
+                    scene["start"] = (original["Source start (s)"]
+                                      if selected_asset == original["Asset"] and original["Source start (s)"] is not None
+                                      else library_clips[selected_asset]["start"])
+                elif not selected_asset:
+                    scene["asset"] = ""
             if not any(row["Asset"] for row in visual_audit):
                 st.info(t("Automatic matching found no verified shot. Your upload is still available: select its clip and start time in the rough-cut table below."))
         missing = [{"Shot": row["scene"], "Needed visual": row["visual"], "Duration (s)": row["seconds"]}
@@ -911,7 +925,12 @@ if node == "review":
                     scene["asset"] = f"Editorial card {scene['scene']}"
         if any(not row["asset"] for row in suggestions):
             st.caption(t("Select cleared media in the edit table to fill any gaps."))
-        initial = state.get("before", suggestions)
+        initial = copy.deepcopy(state.get("before", suggestions))
+        if state.get("before") and visual_audit:
+            for row, original, chosen in zip(initial, visual_audit, chosen_audit):
+                if chosen["Asset"] != original["Asset"] and (not chosen["Asset"] or chosen["Asset"] in library_clips):
+                    row["asset"] = chosen["Asset"]
+                    row["start"] = library_clips[chosen["Asset"]]["start"] if chosen["Asset"] else 0
         fields = ("scene", "order", "asset", "start", "seconds", "narration", "subtitle")
         label = "Review edit" if state.get("rough") else "Rough-cut timeline"
         st.markdown(f"**{t(label)}**")
@@ -920,7 +939,7 @@ if node == "review":
                                 column_config={**labels_for("scene", "order", "start", "seconds", "narration", "subtitle"),
                                                "asset": st.column_config.SelectboxColumn(
                                     t("Media"), options=["", *credits], required=True)},
-                                key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}")
+                                key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}-{sha(json.dumps([row['asset'] for row in initial]).encode())[:10]}")
         current = [{**ref, **row} for ref, row in zip(initial, edited)]
         original_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in draft["scenes"]}
         edited_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in current}
