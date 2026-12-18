@@ -30,16 +30,16 @@ def featured_storyboard(event, hook_preset, references):
         beats = [
             (3, hook_preset["voiceover"], hook_preset["on_screen_text"], hook_preset["first_shot"],
              "Open on the documented snow-words feature", hook_preset["evidence_ids"]),
-            (7, "One of these Christmas costumes can be yours.", "Choose one event costume",
+            (7, "Two Christmas costumes are waiting. Play the event, then choose the one you want.", "Choose one event costume",
              "Record both B-rarity event costume options in the in-game event preview.",
              "Show the tangible event reward early", [-20261210, -20261221]),
-            (7, "Try skating through the winter town.", "Skate through the snow",
+            (7, "Glide through the winter town, and see where the snowy paths take you.", "Skate through the snow",
              "Record actual skating in the Christmas public map; keep the player action visible.",
              "Show a distinct activity, not another scenery pan", [-20261217, -20261219]),
-            (9, "Wrap a market gift for a friend.", "Send a gift from the market",
+            (9, "Stop by the Christmas market. Pick a gift, wrap it, and send a little surprise to a friend.", "Send a gift from the market",
              "Record the in-game gift-wrapping and sending interaction at the Christmas market.",
              "Give the viewer another concrete reason to enter", [-20261220]),
-            (7, "Find the words in the snow yourself.", "What will you find?",
+            (7, "Then head back to the snow. Look closely at the words waiting there for you.", "What will you find?",
              "Record a close-up of the in-game snow-words feature and hold the visible result; do not fabricate text entry.",
              "Return to the opening curiosity and invite exploration", [-20261217, -20261219]),
         ]
@@ -51,16 +51,16 @@ def featured_storyboard(event, hook_preset, references):
     beats = [
         (3, hook_preset["voiceover"], hook_preset["on_screen_text"], hook_preset["first_shot"],
          "Open on a playable action in the seasonal market", hook_preset["evidence_ids"]),
-        (7, "One of these Christmas costumes can be yours.", "Choose one event costume",
+        (7, "Two Christmas costumes are waiting. Play the event, then choose the one you want.", "Choose one event costume",
          "Record the two B-rarity event costume options in the in-game event preview; frame both clearly.",
          "Show the concrete reward early", [-20261210, -20261221]),
-        (7, "Wrap a market gift for a friend.", "Send a gift from the market",
+        (7, "Visit the Christmas market, wrap a gift, and send it to a friend.", "Send a gift from the market",
          "Record your own in-game gift-wrapping and sending interaction at the Christmas market.",
          "Show a different action the viewer can try", [-20261220]),
-        (9, "Collect event coins, then choose one costume.", "One costume, your choice",
+        (9, "Complete the event tasks and collect your coins. Then choose the one Christmas costume you want to claim.", "One costume, your choice",
          "Record the in-game event task and costume selection UI; keep the one-of-two choice readable.",
          "Explain the actual path to the reward without implying both costumes are claimable", [-20261221]),
-        (7, "Which costume would you pick?", "Which one is yours?",
+        (7, "Take one more look at both costumes. Which one would you choose to take home?", "Which one is yours?",
          "Hold the two B-rarity event costume previews side by side using your own in-game captures.",
          "Invite one clear decision and a return to the game", [-20261210]),
     ]
@@ -228,7 +228,9 @@ def draft(event, references, assets, *, hook_preset=None):
                 'For each shot, ask: what does the viewer get to see or do in the game, and why would that make them want to try it? '
                 'A source citation is internal fact provenance; it does NOT mean the source post should appear on screen. '
                 'Never turn a cited player comment into a screenshot, quote card, or narrated reaction in a promotional video. '
-                'Prefer short, inviting, second-person lines over dates, update summaries, official announcements, or audience polling. '
+                'Prefer inviting, second-person lines over dates, update summaries, official announcements, or audience polling. '
+                'Match narration to each shot length: a 3-second hook can be 4–8 words, a 7-second shot needs roughly 10–15 words, and a 9-second shot needs roughly 14–20 words. '
+                'Use two short connected sentences when useful. Give the voice something meaningful to say across the shot without repeating the caption or narrating every visible action. '
                 'If a source only reports anticipation, it does not establish a playable feature; use the official feature evidence instead. '
                 'You are writing an English game marketing short for the approved topic, not a news bulletin. '
                 'Speak to the viewer; do not narrate what is visibly on screen. '
@@ -286,7 +288,7 @@ def draft(event, references, assets, *, hook_preset=None):
         previous = proposed
         audit.append({"stage": "Writer", "attempt": attempt, "status": "Drafted", "details": []})
 
-        warnings = check_script(proposed["scenes"])
+        warnings = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
         if not hook_preset or hook_preset.get("topic_type") != "debate":
             warnings += marketing_checks(proposed["scenes"])
         audit.append({"stage": "Rules", "attempt": attempt,
@@ -330,6 +332,22 @@ def check_script(scenes):
             issues.append(f"Shot {scene['scene']} may be too fast to narrate")
         if len(scene["subtitle"]) > 120:
             issues.append(f"Shot {scene['scene']} exceeds 120 caption characters")
+    return issues
+
+
+def narration_pacing_feedback(scenes):
+    """Ask the writer to fill long shots, without blocking a human's shorter edit."""
+    issues = []
+    for scene in scenes[1:]:
+        duration = float(scene["seconds"])
+        words = len(re.findall(r"\b[\w'-]+\b", scene["narration"]))
+        minimum = round(duration * 1.4)
+        if duration >= 6 and words < minimum:
+            issues.append(
+                f"Shot {scene['scene']} has only {words} narration words for {duration:g} seconds. "
+                f"Write about {minimum} or more natural words across the shot, or shorten the shot. "
+                "Add a sourced viewer benefit or next action, not filler or repeated visuals."
+            )
     return issues
 
 
