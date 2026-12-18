@@ -906,7 +906,7 @@ if node == "review":
                 st.info(t("Automatic matching found no verified shot. Your upload is still available: select its clip and start time in the rough-cut table below."))
         missing = [{"Shot": row["scene"], "Needed visual": row["visual"], "Duration (s)": row["seconds"]}
                    for row in suggestions if not row["asset"]]
-        st.caption(t("Reusable footage matches {matched} of {total} shots.",
+        st.caption(t("Media selected for {matched} of {total} shots.",
                      matched=len(suggestions) - len(missing), total=len(suggestions)))
         if missing:
             st.dataframe(missing, hide_index=True, column_config=labels_for("Shot", "Needed visual", "Duration (s)"))
@@ -936,6 +936,32 @@ if node == "review":
                                     t("Media"), options=["", *credits], required=True)},
                                 key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}-{sha(json.dumps([row['asset'] for row in initial]).encode())[:10]}")
         current = [{**ref, **row} for ref, row in zip(initial, edited)]
+        adjusted_starts = []
+        timing_issues = []
+        for row in current:
+            name = row["asset"]
+            if name not in library_clips:
+                if name not in assets:
+                    timing_issues.append(t("Shot {shot}: select media.", shot=row["scene"]))
+                continue
+            duration = float(library_clips[name]["duration"])
+            length = float(row["seconds"])
+            if length > duration + 0.05:
+                timing_issues.append(t("Shot {shot}: this clip is shorter than the shot ({available:.2f}s < {needed:.2f}s).",
+                                       shot=row["scene"], available=duration, needed=length))
+                continue
+            maximum = max(0.0, duration - length)
+            start = float(row["start"])
+            if start > maximum + 0.05:
+                row["start"] = round(maximum, 2)
+                adjusted_starts.append(t("Shot {shot}: start adjusted from {old:.2f}s to {new:.2f}s so the full shot fits.",
+                                         shot=row["scene"], old=start, new=row["start"]))
+            elif start < 0:
+                timing_issues.append(t("Shot {shot}: the start time cannot be negative.", shot=row["scene"]))
+        if adjusted_starts:
+            st.info("\n\n".join(adjusted_starts))
+        if timing_issues:
+            st.warning("\n\n".join(timing_issues))
         voice_options = ["nova", "shimmer", "alloy"]
         voice_choice = st.selectbox(t("Narration voice"), voice_options,
                                     index=voice_options.index(state.get("voice_choice", "nova")),
@@ -952,7 +978,11 @@ if node == "review":
             edit_id = sha(json.dumps(edited_text, ensure_ascii=True, sort_keys=True).encode())
             text_confirmed = st.checkbox(t("I checked the revised narration and captions against the cited sources."),
                                          key=f"verify-edited-script-{game}-{edit_id}")
-        all_approved = text_confirmed and not draft.get("blocked", False) and all(
+        if draft.get("blocked", False):
+            st.warning(t("The storyboard still has blocking script checks. Resolve them before rendering."))
+        if not text_confirmed:
+            st.warning(t("Confirm the revised narration and captions above before rendering."))
+        all_approved = text_confirmed and not draft.get("blocked", False) and not timing_issues and all(
             row["asset"] in assets or (
                 row["asset"] in library_clips
                 and 0 <= float(row["start"]) <= library_clips[row["asset"]]["duration"] - float(row["seconds"]) + 0.05
