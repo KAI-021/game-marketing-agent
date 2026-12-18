@@ -416,24 +416,24 @@ def ffmpeg(args, folder):
         raise ValueError("FFmpeg failed: " + (message[-1][:160] if message else str(result.returncode)))
 
 
-def caption(text, output, attribution="", picture_bottom=1280):
-    canvas = Image.new("RGBA", (720, 1280))
+def caption(text, output, attribution="", picture_bottom=720):
+    canvas = Image.new("RGBA", (1280, 720))
     draw = ImageDraw.Draw(canvas)
-    font = ImageFont.load_default(size=34)
-    lines = "\n".join(textwrap.wrap(text, width=35))
+    font = ImageFont.load_default(size=38)
+    lines = "\n".join(textwrap.wrap(text, width=54))
     left, top, right, bottom = draw.multiline_textbbox((0, 0), lines, font=font, spacing=6)
-    y = min(1130, picture_bottom - 78) - (bottom - top) // 2
-    draw.rounded_rectangle((24, y - 16, 696, y + bottom - top + 22), 16, fill=(0, 0, 0, 200))
-    draw.multiline_text((360 - (right - left) // 2, y), lines, font=font, spacing=6,
+    y = min(626, picture_bottom - 70) - (bottom - top) // 2
+    draw.rounded_rectangle((90, y - 14, 1190, y + bottom - top + 20), 16, fill=(0, 0, 0, 200))
+    draw.multiline_text((640 - (right - left) // 2, y), lines, font=font, spacing=6,
                         align="center", fill="white")
     label = "AI narration"
     if attribution:
         label += " | Footage: " + attribution
-    badge_font = ImageFont.load_default(size=22)
-    badge = "\n".join(textwrap.wrap(label, width=48))
-    _, _, _, bottom = draw.multiline_textbbox((44, 41), badge, font=badge_font, spacing=4)
-    draw.rounded_rectangle((30, 26, 690, bottom + 14), 14, fill=(0, 0, 0, 200))
-    draw.multiline_text((44, 41), badge, font=badge_font, spacing=4, fill="white")
+    badge_font = ImageFont.load_default(size=18)
+    badge = "\n".join(textwrap.wrap(label, width=75))
+    _, _, _, bottom = draw.multiline_textbbox((30, 27), badge, font=badge_font, spacing=4)
+    draw.rounded_rectangle((16, 14, 900, bottom + 12), 12, fill=(0, 0, 0, 185))
+    draw.multiline_text((30, 27), badge, font=badge_font, spacing=4, fill="white")
     canvas.save(output)
 
 
@@ -526,15 +526,15 @@ def render(scenes, assets, voices=None, *, credits=None, voice="nova", pace=1.25
                 crop = ""
             else:
                 crop, content_width, content_height = content_crop(path, float(scene["start"]), folder)
-            picture_height = min(1280, int(720 * content_height / content_width))
-            picture_bottom = (1280 + picture_height) // 2
+            picture_height = min(720, int(1280 * content_height / content_width))
+            picture_bottom = (720 + picture_height) // 2
             caption(scene["subtitle"], folder / f"caption{number}.png", credit, picture_bottom)
             output = f"scene{number}.mp4"
             # Extend the last frame when the selected clip ends before the scene.
             filters = (f"[0:v]{crop}split=2[backsrc][frontsrc];"
-                       "[backsrc]scale=720:1280:force_original_aspect_ratio=increase,"
-                       "crop=720:1280,boxblur=18:2[background];"
-                       "[frontsrc]scale=720:1280:force_original_aspect_ratio=decrease,"
+                       "[backsrc]scale=1280:720:force_original_aspect_ratio=increase,"
+                       "crop=1280:720,boxblur=18:2[background];"
+                       "[frontsrc]scale=1280:720:force_original_aspect_ratio=decrease,"
                        "setsar=1[foreground];"
                        "[background][foreground]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,"
                        f"tpad=stop_mode=clone:stop_duration={length}[base];"

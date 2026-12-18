@@ -10,8 +10,10 @@ from interface import columns as labels_for, translate as t
 
 def upload_source(game, location):
     prefix = f"media-upload-{game}-{location}"
+    generation_key = f"{prefix}-generation"
+    generation = st.session_state.setdefault(generation_key, 0)
     files = st.file_uploader(t("Reusable video files"), type=["mp4", "mov", "mkv", "webm"],
-                             accept_multiple_files=True, key=prefix)
+                             accept_multiple_files=True, key=f"{prefix}-batch-{generation}")
     st.caption(t("Up to 200 MB per file and 500 MB per upload batch."))
     if not files:
         return
@@ -55,6 +57,8 @@ def upload_source(game, location):
             except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
                 results["failed"].append(f"{file.name}: {exc}")
         st.session_state[f"{prefix}-results"] = results
+        st.session_state[generation_key] = generation + 1
+        st.rerun()
     results = st.session_state.get(f"{prefix}-results")
     if results:
         st.info(t("Upload batch: {received} received, {saved} saved, {duplicates} duplicates, {failed} failed.",
