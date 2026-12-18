@@ -957,15 +957,30 @@ if node == "review":
             st.info("\n\n".join(held_tails))
         if timing_issues:
             st.warning("\n\n".join(timing_issues))
-        voice_options = ["nova", "shimmer", "alloy"]
+        voice_options = ["shimmer", "nova", "alloy"]
         voice_choice = st.selectbox(t("Narration voice"), voice_options,
-                                    index=voice_options.index(state.get("voice_choice", "nova")),
+                                    index=voice_options.index(state.get("voice_choice", "shimmer")),
+                                    format_func=lambda name: t({"shimmer": "Female voice · Shimmer",
+                                                                "nova": "Female voice · Nova",
+                                                                "alloy": "Voice · Alloy"}[name]),
                                     key=f"narration-voice-{game}")
         pace_options = [1.0, 1.15, 1.25, 1.4]
         pace_choice = st.select_slider(t("Narration speed"), options=pace_options,
                                        value=state.get("pace_choice", 1.25),
                                        key=f"narration-speed-{game}")
         state["voice_choice"], state["pace_choice"] = voice_choice, pace_choice
+        music_file = st.file_uploader(t("Background music (optional)"),
+                                      type=["mp3", "wav", "m4a", "aac", "ogg"],
+                                      key=f"background-music-{game}")
+        music_bytes = None
+        if music_file is not None:
+            if music_file.size > 20 * 1024 * 1024:
+                st.warning(t("Background music must be 20 MB or less."))
+            else:
+                music_bytes = music_file.getvalue()
+        music_volume = st.slider(t("Background music volume"), 0, 30, 14, 1,
+                                 key=f"background-music-volume-{game}") / 100
+        st.caption(t("Use music you have permission to include. Leave this empty for voice only."))
         original_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in draft["scenes"]}
         edited_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in current}
         text_confirmed = True
@@ -1002,6 +1017,8 @@ if node == "review":
             "layout": v.layout(current),
             "voice": voice_choice,
             "pace": pace_choice,
+            "music": sha(music_bytes) if music_bytes else "",
+            "music_volume": music_volume,
             "credits": {name: credits[name] for name in selected_names if name in credits},
             "assets": {name: sha(assets[name]) for name in selected_names if name in assets},
             "library": {name: library_clips[name]["digest"] for name in selected_names if name in library_clips},
@@ -1015,7 +1032,8 @@ if node == "review":
                         rendered = step(state, "Narration, captions, and rough cut",
                                         lambda: v.render(current, selected_assets(), state["voices"],
                                                          credits=credits, voice=voice_choice,
-                                                         pace=pace_choice))
+                                                         pace=pace_choice, background_music=music_bytes,
+                                                         music_volume=music_volume))
                     state["rough"] = rendered
                     state["preview"] = (signature, rendered)
                     state["before"] = current
@@ -1033,7 +1051,8 @@ if node == "review":
                         finished = step(state, "Edited cut",
                                         lambda: v.render(current, selected_assets(), state["voices"],
                                                          credits=credits, voice=voice_choice,
-                                                         pace=pace_choice))
+                                                         pace=pace_choice, background_music=music_bytes,
+                                                         music_volume=music_volume))
                     state["preview"] = (signature, finished)
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)

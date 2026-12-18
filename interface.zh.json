@@ -616,5 +616,12 @@
   "Upload batch: {received} received, {saved} saved, {duplicates} duplicates, {failed} failed.": "本批收到 {received} 个视频，保存 {saved} 个，内容重复 {duplicates} 个，失败 {failed} 个。",
   "{name}: identical video content is already in the editing library.": "{name}：相同内容的视频已在剪辑素材库中。",
   "Narration voice": "英文配音声音",
-  "Narration speed": "配音语速"
+  "Narration speed": "配音语速",
+  "Female voice · Shimmer": "女声 · Shimmer（默认）",
+  "Female voice · Nova": "女声 · Nova",
+  "Voice · Alloy": "中性声 · Alloy",
+  "Background music (optional)": "背景音乐（可选）",
+  "Background music volume": "背景音乐音量（建议低于配音）",
+  "Background music must be 20 MB or less.": "背景音乐文件不能超过 20 MB。",
+  "Use music you have permission to include. Leave this empty for voice only.": "请上传有使用权限的音乐；不上传则只保留配音。"
 }

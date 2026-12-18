@@ -488,7 +488,8 @@ def speech(text, voice="nova"):
                          "input": text, "voice": voice, "response_format": "wav"})
 
 
-def render(scenes, assets, voices=None, *, credits=None, voice="nova", pace=1.25):
+def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1.25,
+           background_music=None, music_volume=0.14):
     issues = check_script(scenes)
     if issues:
         raise ValueError(" / ".join(issues))
@@ -551,6 +552,16 @@ def render(scenes, assets, voices=None, *, credits=None, voice="nova", pace=1.25
         (folder / "concat.txt").write_text("\n".join(files), encoding="ascii")
         ffmpeg(["-f", "concat", "-safe", "1", "-i", "concat.txt", "-c", "copy",
                 "-movflags", "+faststart", "export.mp4"], folder)
+        if background_music:
+            (folder / "background-music").write_bytes(background_music)
+            duration = sum(float(scene["seconds"]) for scene in ordered)
+            ffmpeg(["-i", "export.mp4", "-stream_loop", "-1", "-i", "background-music",
+                    "-filter_complex",
+                    f"[1:a]volume={music_volume},afade=t=out:st={max(0, duration - 1.5)}:d=1.5[music];"
+                    "[0:a][music]amix=inputs=2:duration=first:dropout_transition=0[a]",
+                    "-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
+                    "-t", str(duration), "-movflags", "+faststart", "export-with-music.mp4"], folder)
+            return (folder / "export-with-music.mp4").read_bytes()
         return (folder / "export.mp4").read_bytes()
 
 
