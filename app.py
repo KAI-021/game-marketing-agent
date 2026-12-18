@@ -26,7 +26,8 @@ from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, def
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
 from media_workspace import show as show_media_library, upload_source
 from project_store import (backup_bytes, load_project, new_project_id, parse_backup,
-                           remember_storyboard, restore_storyboard, save_project,
+                           read_video, remember_storyboard, restore_storyboard, save_project,
+                           save_video, saved_videos,
                            valid_project_id)
 from quality import summarize
 from reference_video import MAX_BYTES as MAX_REFERENCE_BYTES, inspect_reference
@@ -817,6 +818,17 @@ if node == "writer":
                   on_click=lambda: st.session_state.update(workflow_node="review"))
 
 if node == "review":
+    archived_videos = saved_videos(project_id, game)
+    if archived_videos:
+        with st.expander(t("Saved videos"), expanded=True):
+            selected_video = st.selectbox(
+                t("Choose a saved video"), archived_videos,
+                format_func=lambda row: f"{row['saved_at'][:16]} · {t('Rough cut' if row['kind'] == 'rough' else 'Edited cut')} · {row['bytes'] / 1024 / 1024:.1f} MB",
+                key=f"saved-video-{game}")
+            st.download_button(t("Download saved MP4"),
+                               read_video(project_id, game, selected_video["id"]),
+                               file_name=f"game-marketing-{selected_video['id']}.mp4",
+                               mime="video/mp4", key=f"download-saved-video-{selected_video['id']}")
     draft = state.get("draft")
     if not draft:
         st.info(t("Generate a storyboard in Script Writer first."))
@@ -1046,6 +1058,7 @@ if node == "review":
                     state["rough"] = rendered
                     state["preview"] = (signature, rendered)
                     state["before"] = current
+                    save_video(project_id, game, "rough", rendered)
                     st.rerun()
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
@@ -1060,6 +1073,8 @@ if node == "review":
                                                          pace=pace_choice, background_music=music_bytes,
                                                          music_volume=music_volume))
                     state["preview"] = (signature, finished)
+                    save_video(project_id, game, "edited", finished)
+                    st.rerun()
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
             with st.expander(t("Original rough cut")):

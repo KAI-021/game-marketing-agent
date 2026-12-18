@@ -13,6 +13,8 @@ import pipeline as p
 
 MAX_BACKUP_BYTES = 5 * 1024 * 1024
 MAX_VERSIONS = 12
+MAX_SAVED_VIDEOS = 12
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
 PROJECT_FIELDS = (
     "topic", "approved_topic", "hook_topic", "chosen_hook", "hook_options",
     "hook_diagnostics", "hook_options_type", "hook_options_topic",
@@ -128,3 +130,51 @@ def load_project(project_id, game):
         row = db.execute("SELECT payload FROM projects WHERE project_id=? AND game=?",
                          (project_id, game)).fetchone()
     return parse_backup(row[0].encode("utf-8"), game) if row else None
+
+
+def video_database():
+    p.DATA.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(p.DATA / "project_videos.sqlite3", timeout=30)
+    db.execute("""CREATE TABLE IF NOT EXISTS videos (
+        project_id TEXT NOT NULL, game TEXT NOT NULL, video_id TEXT NOT NULL,
+        kind TEXT NOT NULL, saved_at TEXT NOT NULL, payload BLOB NOT NULL,
+        PRIMARY KEY (project_id, game, video_id)
+    )""")
+    return db
+
+
+def save_video(project_id, game, kind, payload):
+    if not valid_project_id(project_id) or kind not in {"rough", "edited"}:
+        raise ValueError("Invalid project video metadata.")
+    if not isinstance(payload, bytes) or not 0 < len(payload) <= MAX_VIDEO_BYTES or payload[4:8] != b"ftyp":
+        raise ValueError("The rendered MP4 is invalid or too large to save.")
+    video_id = sha256(payload).hexdigest()[:24]
+    with closing(video_database()) as db, db:
+        db.execute("""INSERT OR IGNORE INTO videos VALUES (?, ?, ?, ?, ?, ?)""",
+                   (project_id, game, video_id, kind, p.now().isoformat(), payload))
+        db.execute("""DELETE FROM videos WHERE project_id=? AND game=? AND video_id NOT IN (
+            SELECT video_id FROM videos WHERE project_id=? AND game=?
+            ORDER BY saved_at DESC LIMIT ?)""",
+                   (project_id, game, project_id, game, MAX_SAVED_VIDEOS))
+    return video_id
+
+
+def saved_videos(project_id, game):
+    if not valid_project_id(project_id):
+        return []
+    with closing(video_database()) as db:
+        return [{"id": row[0], "kind": row[1], "saved_at": row[2], "bytes": row[3]}
+                for row in db.execute("""SELECT video_id,kind,saved_at,length(payload) FROM videos
+                    WHERE project_id=? AND game=? ORDER BY saved_at DESC LIMIT ?""",
+                                      (project_id, game, MAX_SAVED_VIDEOS))]
+
+
+def read_video(project_id, game, video_id):
+    if not valid_project_id(project_id) or not re.fullmatch(r"[0-9a-f]{24}", video_id):
+        raise ValueError("The saved video is unavailable.")
+    with closing(video_database()) as db:
+        row = db.execute("SELECT payload FROM videos WHERE project_id=? AND game=? AND video_id=?",
+                         (project_id, game, video_id)).fetchone()
+    if row is None:
+        raise ValueError("The saved video is unavailable.")
+    return row[0]
