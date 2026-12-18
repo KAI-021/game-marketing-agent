@@ -11,8 +11,8 @@ from pipeline import chat
 from video import ffmpeg
 
 
-MAX_WINDOWS = 12
-FRAMES_PER_WINDOW = 24
+MAX_WINDOWS = 8
+FRAMES_PER_WINDOW = 13
 FRAME_WIDTH = 252
 FRAME_HEIGHT = 146
 
@@ -34,13 +34,41 @@ def spread_windows(rows):
     return [rows[index] for index in order]
 
 
+def match_terms(text):
+    aliases = {"words": "write", "writing": "write", "written": "write",
+               "costumes": "costume", "outfits": "costume", "outfit": "costume",
+               "fashion": "costume", "skins": "costume", "skin": "costume",
+               "skating": "skate", "skates": "skate", "gifts": "gift",
+               "wrapping": "wrap", "wrapped": "wrap"}
+    filler = {"and", "are", "for", "the", "you", "your", "record", "capture", "open", "look"}
+    return {aliases.get(term, term) for term in tokens(text) - filler}
+
+
+def title_candidates(scene, clips):
+    desired = match_terms(scene["visual"] + " " + scene["narration"])
+    generic = {"christmas", "event", "map", "snow", "winter", "new", "player"}
+    ranked = []
+    seen = set()
+    for name, clip in clips.items():
+        if clip["digest"] in seen or clip["duration"] < float(scene["seconds"]):
+            continue
+        seen.add(clip["digest"])
+        overlap = desired & match_terms(clip["title"] + " " + clip["tags"])
+        distinctive = overlap - generic
+        if distinctive:
+            ranked.append((len(distinctive), len(overlap), clip["title"], name))
+    ranked.sort(key=lambda row: (-row[0], -row[1], row[2]))
+    return [row[3] for row in ranked]
+
+
 def candidate_names(scenes, clips):
     rankings = []
     for scene in scenes:
-        terms = tokens(scene["visual"] + " " + scene["narration"])
+        terms = match_terms(scene["visual"] + " " + scene["narration"])
         ranked = sorted(
             (name for name, clip in clips.items() if clip["length"] >= float(scene["seconds"])),
-            key=lambda name: (-len(terms.intersection(clips[name]["tags"].split())), clips[name]["start"]),
+            key=lambda name: (-len(terms & match_terms(clips[name]["title"] + " " + clips[name]["tags"])),
+                              clips[name]["start"]),
         )
         grouped = {}
         for name in ranked:
@@ -61,13 +89,12 @@ def candidate_names(scenes, clips):
 
 def contact_sheet(path, clip, window_id):
     start, length = clip["start"], clip["length"]
-    # Cover the whole candidate window; a finished edit may place the needed
-    # action after the first ten seconds. Keep enough samples for short shots.
+    # Cover the whole candidate window without multiplying frame extraction cost.
     sampled = max(0.4, length - 0.1)
     positions = [round(start + index * sampled / (FRAMES_PER_WINDOW - 1), 2)
                  for index in range(FRAMES_PER_WINDOW)]
     frames = {}
-    sheet = Image.new("RGB", (FRAME_WIDTH * 6, (FRAME_HEIGHT + 22) * 4), "#101114")
+    sheet = Image.new("RGB", (FRAME_WIDTH * 4, (FRAME_HEIGHT + 22) * 4), "#101114")
     draw = ImageDraw.Draw(sheet)
     for position in positions:
         frame = path.parent / "frame.jpg"
@@ -83,7 +110,7 @@ def contact_sheet(path, clip, window_id):
             continue
         index = len(frames)
         ident = f"{window_id}F{index + 1}"
-        x, y = index % 6 * FRAME_WIDTH, index // 6 * (FRAME_HEIGHT + 22)
+        x, y = index % 4 * FRAME_WIDTH, index // 4 * (FRAME_HEIGHT + 22)
         with Image.open(frame) as still:
             sheet.paste(still, (x + (FRAME_WIDTH - still.width) // 2, y + (FRAME_HEIGHT - still.height) // 2))
         draw.text((x + 7, y + FRAME_HEIGHT + 3), f"{ident} / {position:.2f}s", fill="white")
@@ -161,12 +188,16 @@ def match_visual(game, scenes, clips):
                 scene["asset"] = window["name"]
                 scene["start"] = max(earliest, min(latest, times[0] - 0.3))
                 timestamps = times
-        row = {"Shot": scene["scene"], "Status": "Visual candidate" if timestamps else "Missing visual match",
-               "Asset": scene["asset"], "Source start (s)": round(scene["start"], 2) if timestamps else None,
+        titled = title_candidates(scene, clips) if not timestamps else []
+        row = {"Shot": scene["scene"], "Status": ("Visual candidate" if timestamps else
+               "Title suggestion" if titled else "Missing visual match"),
+               "Asset": scene["asset"] or (titled[0] if titled else ""),
+               "Source start (s)": round(scene["start"], 2) if timestamps else None,
                "Evidence (s)": ", ".join(f"{time:.2f}" for time in timestamps),
                "Observation": observation.strip()[:500] if timestamps else (
                    "No decodable frames were sampled from this upload." if not windows else
-                   "The sampled frames did not verify this exact shot; choose its clip and in-point manually below."
+                   "The title suggests this source, but no matching timestamp was verified. Choose an in-point manually below."
+                   if titled else "The sampled frames did not verify this exact shot; choose its clip and in-point manually below."
                )}
         audit.append(row)
     return scenes, audit
