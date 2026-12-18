@@ -590,5 +590,19 @@
   "Missing visual match": "未自动匹配",
   "No decodable frames were sampled from this upload.": "上传素材未能抽取可解码画面，请检查视频文件。",
   "The sampled frames did not verify this exact shot; choose its clip and in-point manually below.": "抽帧没有核实这一镜；可在下方手动选择素材和起点。",
-  "Automatic matching found no verified shot. Your upload is still available: select its clip and start time in the rough-cut table below.": "自动匹配未找到可核实镜头；上传的视频仍在素材库，可在下方粗剪表手动选择片段和起点。"
+  "Automatic matching found no verified shot. Your upload is still available: select its clip and start time in the rough-cut table below.": "自动匹配未找到可核实镜头；上传的视频仍在素材库，可在下方粗剪表手动选择片段和起点。",
+  "Saved project and storyboard versions": "已保存的项目与分镜版本",
+  "This project saves automatically to its current page link. Bookmark the link and download a JSON backup before filming.": "当前页面链接会自动保存项目。请收藏链接，并在拍摄前下载 JSON 备份。",
+  "The server may lose saved projects after a redeploy; the downloaded backup can restore your script.": "服务器重新部署后可能丢失已保存项目；下载的备份可恢复脚本。",
+  "Anyone with this project link can open its saved script.": "拿到此项目链接的人都能查看已保存的脚本。",
+  "This storyboard is saved under the current project link. Open Saved project and storyboard versions to restore an earlier draft or download a backup.": "这份分镜会保存在当前项目链接中。打开「已保存的项目与分镜版本」可恢复旧稿或下载备份。",
+  "The server copy for this project link is unavailable. Restore a downloaded JSON backup below.": "此项目链接的服务器副本已不可用，请在下方导入下载过的 JSON 备份。",
+  "Save project now": "立即保存项目",
+  "Project saved.": "项目已保存。",
+  "Download project backup (JSON)": "下载项目备份（JSON）",
+  "Saved storyboard versions": "已保存的分镜版本",
+  "Restore selected storyboard": "恢复所选分镜",
+  "Restore project backup (JSON)": "导入项目备份（JSON）",
+  "Import backup as a new project": "将备份导入为新项目",
+  "Some saved media is unavailable; reupload the original files before rendering.": "部分已分配素材目前不可用；请重新上传原视频后再生成粗剪。"
 }

@@ -29,6 +29,9 @@ from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, def
                            selected_preset, topic_type_eligible)
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
 from media_workspace import show as show_media_library, upload_source
+from project_store import (backup_bytes, load_project, new_project_id, parse_backup,
+                           remember_storyboard, restore_storyboard, save_project,
+                           valid_project_id)
 from quality import summarize
 from reference_video import MAX_BYTES as MAX_REFERENCE_BYTES, inspect_reference
 import video as v
@@ -41,6 +44,11 @@ HOT_TOPIC_REVISION = precompute.REVISION
 
 game_options = {config["name"]: key for key, config in p.GAMES.items()}
 game_labels = {name: t(name) for name in game_options}
+linked_game = st.query_params.get("game")
+if linked_game in p.GAMES and "current_game" not in st.session_state:
+    linked_name = p.GAMES[linked_game]["name"]
+    st.session_state["current_game"] = linked_name
+    st.session_state["game-switch"] = linked_name
 with st.container(key="workspace-header"):
     title, picker, language = st.columns([3.3, 1.7, 1], vertical_alignment="center", gap="small")
     with language, st.container(key="language-picker"):
@@ -56,7 +64,28 @@ with st.container(key="workspace-header"):
                                         label_visibility="collapsed")
         st.session_state["current_game"] = selected or previous
         game = game_options[st.session_state["current_game"]]
+        if st.query_params.get("game") != game:
+            st.query_params["game"] = game
 state = st.session_state.setdefault(game, {})
+project_param = f"project_{game}"
+project_id = st.query_params.get(project_param)
+if not valid_project_id(project_id):
+    project_id = new_project_id()
+    st.query_params[project_param] = project_id
+    project_link_missing = False
+else:
+    project_link_missing = not state and load_project(project_id, game) is None
+if state.get("_project_id") != project_id:
+    recovered = load_project(project_id, game)
+    if recovered:
+        saved_state, saved_node = recovered
+        state.clear()
+        state.update(saved_state)
+        st.session_state["workflow_node"] = saved_node
+    elif state.get("_project_id"):
+        state.clear()
+    state["_project_id"] = project_id
+remember_storyboard(state)
 node = workflow_graph()
 if not node:
     st.stop()
@@ -91,6 +120,51 @@ def localized_event_title(event):
 
 
 install_styles()
+
+with st.expander(t("Saved project and storyboard versions")):
+    st.caption(t("This project saves automatically to its current page link. Bookmark the link and download a JSON backup before filming."))
+    st.caption(t("The server may lose saved projects after a redeploy; the downloaded backup can restore your script."))
+    st.caption(t("Anyone with this project link can open its saved script."))
+    if project_link_missing:
+        st.warning(t("The server copy for this project link is unavailable. Restore a downloaded JSON backup below."))
+    if st.button(t("Save project now"), key=f"save-project-{game}"):
+        try:
+            save_project(project_id, game, state, node)
+            st.success(t("Project saved."))
+        except (ValueError, OSError) as exc:
+            report_error(exc)
+    try:
+        st.download_button(t("Download project backup (JSON)"), backup_bytes(game, state, node),
+                           file_name=f"{game}-project-backup.json", mime="application/json",
+                           key=f"backup-project-{game}")
+    except ValueError as exc:
+        report_error(exc)
+    versions = list(reversed(state.get("draft_versions", [])))
+    if versions:
+        chosen_version = st.selectbox(t("Saved storyboard versions"), range(len(versions)),
+                                      format_func=lambda index: f"{versions[index]['saved_at'][:16]} · {versions[index]['title']}",
+                                      key=f"saved-version-{game}")
+        if st.button(t("Restore selected storyboard"), key=f"restore-version-{game}"):
+            restore_storyboard(state, versions[chosen_version]["id"])
+            st.session_state["workflow_node"] = "writer"
+            save_project(project_id, game, state, "writer")
+            st.rerun()
+    uploaded_backup = st.file_uploader(t("Restore project backup (JSON)"), type=["json"],
+                                       key=f"project-backup-upload-{game}")
+    if st.button(t("Import backup as a new project"), disabled=uploaded_backup is None,
+                 key=f"import-project-{game}"):
+        try:
+            imported_state, imported_node = parse_backup(uploaded_backup.getvalue(), game)
+            project_id = new_project_id()
+            state.clear()
+            state.update(imported_state)
+            state["_project_id"] = project_id
+            st.query_params[project_param] = project_id
+            st.session_state["workflow_node"] = imported_node
+            save_project(project_id, game, state, imported_node)
+            st.rerun()
+        except (ValueError, OSError) as exc:
+            report_error(exc)
 
 @st.cache_data(ttl=120, max_entries=8, show_spinner=False)
 def read_window(game, age, stamp):
@@ -671,6 +745,7 @@ if node == "writer":
             report_error(exc)
     draft = state.get("draft")
     if draft:
+        st.caption(t("This storyboard is saved under the current project link. Open Saved project and storyboard versions to restore an earlier draft or download a backup."))
         if state.get("draft_is_previous"):
             st.info(t("Generation failed; the storyboard below is the previous draft."))
         if draft.get("blocked"):
@@ -881,7 +956,9 @@ if node == "review":
             "assets": {name: sha(assets[name]) for name in selected_names if name in assets},
             "library": {name: library_clips[name]["digest"] for name in selected_names if name in library_clips},
         }, ensure_ascii=True, sort_keys=True).encode())
-        if not state.get("before"):
+        if state.get("before") and any(row["asset"] not in credits for row in current):
+            st.warning(t("Some saved media is unavailable; reupload the original files before rendering."))
+        if not state.get("rough"):
             if st.button(t("Render rough cut"), type="primary", icon=":material/movie:", key=f"rough-{game}", disabled=not all_approved):
                 try:
                     with st.spinner(t("Generating narration, captions, and rough cut")):
@@ -929,3 +1006,9 @@ if node == "review":
         with st.expander(t("Workflow run log")):
             st.dataframe(state["workflow_log"], hide_index=True,
                          column_config=labels_for("Stage", "Status", "Seconds", "Time (UTC)"))
+
+remember_storyboard(state)
+try:
+    save_project(project_id, game, state, st.session_state.get("workflow_node") or node)
+except (ValueError, OSError) as exc:
+    report_error(exc)
