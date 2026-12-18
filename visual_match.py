@@ -11,7 +11,8 @@ from pipeline import chat
 from video import ffmpeg
 
 
-MAX_WINDOWS = 8
+MAX_WINDOWS = 12
+FRAMES_PER_WINDOW = 24
 FRAME_WIDTH = 252
 FRAME_HEIGHT = 146
 
@@ -60,12 +61,13 @@ def candidate_names(scenes, clips):
 
 def contact_sheet(path, clip, window_id):
     start, length = clip["start"], clip["length"]
-    # Inspect a compact region at sub-second intervals. A 30-second spread
-    # misses most 3-second shots in a finished montage.
-    sampled = min(length, 10)
-    positions = [round(start + index * (sampled - 0.4) / 12, 2) for index in range(13)]
+    # Cover the whole candidate window; a finished edit may place the needed
+    # action after the first ten seconds. Keep enough samples for short shots.
+    sampled = max(0.4, length - 0.1)
+    positions = [round(start + index * sampled / (FRAMES_PER_WINDOW - 1), 2)
+                 for index in range(FRAMES_PER_WINDOW)]
     frames = {}
-    sheet = Image.new("RGB", (FRAME_WIDTH * 4, (FRAME_HEIGHT + 22) * 4), "#101114")
+    sheet = Image.new("RGB", (FRAME_WIDTH * 6, (FRAME_HEIGHT + 22) * 4), "#101114")
     draw = ImageDraw.Draw(sheet)
     for position in positions:
         frame = path.parent / "frame.jpg"
@@ -81,7 +83,7 @@ def contact_sheet(path, clip, window_id):
             continue
         index = len(frames)
         ident = f"{window_id}F{index + 1}"
-        x, y = index % 4 * FRAME_WIDTH, index // 4 * (FRAME_HEIGHT + 22)
+        x, y = index % 6 * FRAME_WIDTH, index // 6 * (FRAME_HEIGHT + 22)
         with Image.open(frame) as still:
             sheet.paste(still, (x + (FRAME_WIDTH - still.width) // 2, y + (FRAME_HEIGHT - still.height) // 2))
         draw.text((x + 7, y + FRAME_HEIGHT + 3), f"{ident} / {position:.2f}s", fill="white")
