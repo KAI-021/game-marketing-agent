@@ -121,8 +121,8 @@ def play_concept(event, hook_preset):
             and (hook_preset or {}).get("voiceover") == "What does the snow say?"
             and {-20261210, -20261217, -20261219} <= official_ids):
         return ("Use five distinct shots: the documented snow-words feature, the one-of-two costume reward, "
-                "one real winter activity, market gifting, then a short return to the words in the snow. "
-                "Keep the final narration under eight words. The announcement names the snow-words feature "
+                "one real winter activity, market gifting, then a return to the words in the snow. "
+                "Match narration length and sentence count to each shot's duration. The announcement names the snow-words feature "
                 "but does not establish free text entry, so do not show or claim an invented writing action.")
     return STORYBOARD_ARCS.get(topic, STORYBOARD_ARCS["other"])
 
@@ -150,8 +150,6 @@ def checked_storyboard(result, evidence_ids, reference_ids):
             raise ValueError(f"Shot {index} is missing narration, captions, visual direction, or intended effect")
         if type(scene.get("seconds")) not in (int, float):
             raise ValueError(f"Shot {index} has no numeric duration")
-        if index == 1 and float(scene["seconds"]) != 3:
-            raise ValueError("The selected opening must occupy exactly the first three seconds")
         scene.update(scene=index, order=index, start=0.0, asset="", structure_ids=linked)
     if reference_ids and not any(scene["structure_ids"] for scene in scenes):
         raise ValueError("The draft needs at least one citation to the reference structure")
@@ -338,7 +336,7 @@ def check_script(scenes):
 def narration_pacing_feedback(scenes):
     """Ask the writer for one short sentence per roughly three seconds."""
     issues = []
-    for scene in scenes[1:]:
+    for scene in scenes:
         duration = float(scene["seconds"])
         words = len(re.findall(r"\b[\w'-]+\b", scene["narration"]))
         minimum = round(duration * 1.4)
@@ -404,6 +402,70 @@ def review_human_revision(draft, event, edited_scenes):
     revised.setdefault("agent_audit", []).append({"stage": "Human revision review", "attempt": 1,
                                                     "status": "Pass", "details": revised["review_notes"]})
     return revised
+
+
+def regenerate_from_description(draft, event, edited_scenes, description):
+    """Rewrite the script to fit editor-specified shot lengths and direction."""
+    if not description.strip():
+        raise ValueError("Describe the changes you want before regenerating the storyboard.")
+    edited_scenes = copy.deepcopy(edited_scenes)
+    for shot, seconds in requested_durations_from_description(description).items():
+        if 1 <= shot <= len(edited_scenes):
+            edited_scenes[shot - 1]["seconds"] = seconds
+    durations = [float(row["seconds"]) for row in edited_scenes]
+    if any(not 3 <= seconds <= 20 for seconds in durations) or not 30 <= sum(durations) <= 60:
+        raise ValueError("Each shot must be 3–20 seconds and the total must be 30–60 seconds.")
+    feedback = []
+    for attempt in range(1, 4):
+        response = chat(
+            "You are revising an English game marketing storyboard from the editor's description. "
+            "Keep exactly the supplied shot count and the supplied seconds for each shot, including shot one; "
+            "the opening may be five seconds while its hook still works in the first three. "
+            "Rewrite narration, subtitle, visual direction, and purpose to fit the description and duration. "
+            "Use roughly one short spoken sentence per three seconds: 3s = one, 5–7s = two, 8–10s = three. "
+            "For longer shots, use the nearest number of three-second beats. Do not pad with repeated wording. "
+            "Preserve a human-selected hook's factual premise, but expand its line when the editor lengthens it. "
+            "Cite only the supplied evidence IDs and do not invent gameplay, rewards, or visuals. "
+            "Return JSON with title and scenes, each scene containing seconds, narration, subtitle, visual, "
+            "purpose, card_title, evidence_ids, and structure_ids. No commentary outside JSON.",
+            {"title": draft["title"], "editor_description": description.strip(),
+             "requested_scenes": edited_scenes,
+             "evidence": [{key: row[key] for key in ("id", "quote", "url")}
+                          for row in event["evidence"]],
+             "previous_feedback": feedback})
+        try:
+            scenes = response["scenes"]
+            if len(scenes) != len(edited_scenes) or any(
+                    float(scene["seconds"]) != expected for scene, expected in zip(scenes, durations)):
+                raise ValueError("Keep every shot's requested duration exactly.")
+            candidate = review_human_revision(draft, event, scenes)
+            pacing = narration_pacing_feedback(candidate["scenes"])
+            if pacing:
+                raise ValueError("; ".join(pacing))
+            candidate.setdefault("agent_audit", []).append(
+                {"stage": "Editor description", "attempt": attempt, "status": "Pass", "details": [description.strip()]})
+            return candidate
+        except (ValueError, KeyError, TypeError) as exc:
+            feedback = [str(exc)]
+    raise ValueError("Could not generate a verified storyboard for those durations. " + "; ".join(feedback))
+
+
+def requested_durations_from_description(description):
+    """Pick up explicit per-shot duration changes in Chinese or English."""
+    result = {}
+    numerals = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7}
+    pattern = (r"(?:第\s*(?P<cn>[一二三四五六七])\s*(?:个)?\s*(?:镜头|镜|分镜)|"
+               r"(?:shot|scene|镜头|分镜)\s*(?P<digit>[1-7])|"
+               r"(?P<english>first|second|third|fourth|fifth)\s+shot)"
+               r"\s*(?:改成|改为|设为|设置为|调到|到|为|:|=|to|is|at|lasts)?\s*"
+               r"(?P<seconds>\d{1,2}(?:\.\d+)?)\s*(?:秒|s\b|seconds?\b)")
+    english = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}
+    for match in re.finditer(pattern, description, re.I):
+        shot = (numerals.get(match.group("cn")) if match.group("cn") else
+                int(match.group("digit")) if match.group("digit") else
+                english[match.group("english").lower()])
+        result[shot] = float(match.group("seconds"))
+    return result
 
 
 def match_assets(scenes, catalog):

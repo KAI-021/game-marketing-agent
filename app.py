@@ -796,12 +796,21 @@ if node == "writer":
                     disabled=["scene"], column_config=labels_for(
                         "scene", "seconds", "narration", "subtitle", "visual"),
                 )
+                revision_description = st.text_area(
+                    t("Describe how to regenerate this storyboard"),
+                    placeholder=t("Example: Make shot one 5 seconds. Give each 9-second shot three short spoken sentences."))
                 save_revision = st.form_submit_button(t("Save and review my revision"))
-            if save_revision:
+                regenerate_revision = st.form_submit_button(t("Regenerate from my description"), type="primary")
+            if save_revision or regenerate_revision:
                 try:
                     updated = [{**scene, **row} for scene, row in zip(copy.deepcopy(draft["scenes"]), edited_rows)]
-                    revised = step(state, "Human script revision review",
-                                   lambda: v.review_human_revision(draft, state.get("hook_topic") or topic, updated))
+                    if regenerate_revision:
+                        execute_revision = lambda: v.regenerate_from_description(
+                            draft, state.get("hook_topic") or topic, updated, revision_description)
+                    else:
+                        execute_revision = lambda: v.review_human_revision(
+                            draft, state.get("hook_topic") or topic, updated)
+                    revised = step(state, "Human script revision review", execute_revision)
                     state.setdefault("ai_draft", copy.deepcopy(draft))
                     state["draft"] = revised
                     state["revision"] = state.get("revision", 0) + 1
