@@ -1,6 +1,7 @@
 import csv
 import copy
 import io
+import math
 import os
 import re
 import shutil
@@ -681,8 +682,23 @@ def speech(text, voice="nova"):
                          "input": text, "voice": voice, "response_format": "wav"})
 
 
+def fit_narration_durations(scenes, pace=1.25):
+    """Give model-generated narration enough room before rendering."""
+    fitted = copy.deepcopy(scenes)
+    for scene in fitted:
+        words = len(re.findall(r"\b[\w'-]+\b", str(scene.get("narration", ""))))
+        required = max(3.0, words / max(1.0, 2.6 * float(pace)))
+        current = float(scene["seconds"])
+        if required > current:
+            scene["seconds"] = min(25.0, float(math.ceil(required * 2) / 2))
+    if sum(float(scene["seconds"]) for scene in fitted) > 60:
+        raise ValueError("旁白长度超过总片长上限，请缩短旁白或减少镜头内容。")
+    return fitted
+
+
 def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1.25,
            background_music=None, music_volume=0.14):
+    scenes = fit_narration_durations(scenes, pace)
     issues = check_script(scenes)
     if issues:
         raise ValueError(" / ".join(issues))
