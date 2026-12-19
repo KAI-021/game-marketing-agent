@@ -20,7 +20,7 @@ from agent_board import AGENTS, workflow_graph
 from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
-from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, christmas_skin_lineup_topic, default_hooks,
+from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, default_hooks,
                            generate_hooks, hook_event_with_official_sources, infer_type, revise_hook,
                            selected_preset, topic_type_eligible)
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
@@ -713,10 +713,6 @@ else:
 if node == "writer":
     references = list(state.get("reference_library", {}).values())
     preset = selected_preset(game, references, True, selected=state.get("chosen_hook"))
-    if (preset and preset.get("pattern_id") in {"official-christmas-map", "official-christmas-snow-words"}
-            and christmas_skin_lineup_topic(topic)):
-        preset = None
-        st.warning(t("The selected Christmas map opening does not match the approved costume topic. Choose a topic-matched opening in Hook Analyst."))
     # Sessions can retain the older announcement-style built-in hook after a deploy.
     if (preset and preset.get("pattern_id") == "official-christmas-map"
             and preset.get("voiceover") in {"This Christmas map just opened.",

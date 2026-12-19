@@ -123,9 +123,7 @@ def default_hooks(game, event, topic_type):
     if not evidence_ids:
         return []
     official_ids = {row.get("id") for row in event.get("evidence", []) if row.get("source_type") == "official"}
-    if (game == "identityv" and topic_type == "reward"
-            and not christmas_skin_lineup_topic(event)
-            and {-20261210, -20261211, -20261217} <= official_ids):
+    if game == "identityv" and topic_type == "reward" and {-20261210, -20261211, -20261217} <= official_ids:
         proposals = [
             ("choice", "奖励二选一", "Choose 1 of 2 Christmas skins", "Which event costume would you choose?",
              "Record the in-game costume selection screen; if unavailable, show an original two-choice card.",
@@ -149,13 +147,6 @@ def default_hooks(game, event, topic_type):
                  "source_kind": "editorial_official"}
                 for ident, label, screen, voice, shot, screen_zh, voice_zh, shot_zh, ids in proposals]
     return []
-
-
-def christmas_skin_lineup_topic(event):
-    """Keep the official map hooks out of a Christmas costume discussion."""
-    focus = " ".join(str(event.get(key) or "") for key in
-                     ("title", "title_zh", "angle", "angle_zh", "angle_en")).casefold()
-    return bool(re.search(r"reveal show|kevin|skin lineup|skin roundup|时装盘点|圣诞揭幕秀|圣诞时装", focus))
 
 
 def infer_type(event):

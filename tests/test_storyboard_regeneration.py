@@ -3,20 +3,17 @@ import unittest
 from unittest.mock import patch
 
 import video
-from hook_patterns import christmas_skin_lineup_topic, default_hooks
 
 
 class StoryboardRegenerationTests(unittest.TestCase):
-    def test_christmas_map_hook_is_not_offered_for_skin_lineup_topic(self):
+    def test_selected_snow_hook_sets_the_editorial_focus(self):
         event = {"title": "Christmas Reveal Show skin roundup", "angle": "Kevin skin discussion",
                  "evidence": [{"id": value, "source_type": "official", "quote": "Christmas event"}
                               for value in (-20261210, -20261211, -20261217)]}
-        self.assertTrue(christmas_skin_lineup_topic(event))
-        self.assertEqual(default_hooks("identityv", event, "reward"), [])
-        with self.assertRaisesRegex(ValueError, "does not match"):
-            video.regenerate_from_description(
-                {"title": "Snow", "hook_preset": {"pattern_id": "official-christmas-snow-words"}},
-                event, self._scenes([3, 7, 7, 9, 7]), "Make shot one five seconds")
+        focused = video.event_for_selected_hook(
+            event, {"pattern_id": "official-christmas-snow-words", "evidence_ids": [-20261217]})
+        self.assertEqual(focused["title"], "Words in the Christmas snow")
+        self.assertEqual(event["title"], "Christmas Reveal Show skin roundup")
 
     def test_reviewer_uses_reported_blockers_when_decision_conflicts(self):
         with patch.object(video, "chat", return_value={"decision": "revise", "issues": []}):

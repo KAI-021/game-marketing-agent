@@ -13,17 +13,30 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from hook_patterns import christmas_skin_lineup_topic
 from pipeline import ai_provider, chat, http
 
 
 MAX_SCRIPT_ATTEMPTS = 3
 
 
+def event_for_selected_hook(event, hook_preset):
+    """Use an explicitly selected official hook as the video's editorial focus."""
+    if not hook_preset or hook_preset.get("pattern_id") != "official-christmas-snow-words":
+        return event
+    focused = copy.deepcopy(event)
+    focused.update(title="Words in the Christmas snow", title_zh="圣诞雪地文字",
+                   angle="Show the documented words in the Christmas public map and related winter activities.",
+                   angle_en="Show the documented words in the Christmas public map and related winter activities.",
+                   angle_zh="展示圣诞公共地图中的雪地文字与相关冬季活动。")
+    focused["evidence"] = [row for row in focused["evidence"]
+                           if row.get("source_type") == "official" or row.get("id") in hook_preset.get("evidence_ids", [])]
+    return focused
+
+
 def featured_storyboard(event, hook_preset, references):
     """Source-specific production recommendations for verified Christmas openings."""
     ids = {row.get("id") for row in event.get("evidence", [])}
-    if (references or not hook_preset or christmas_skin_lineup_topic(event)
+    if (references or not hook_preset
             or not {-20261210, -20261217, -20261219, -20261220, -20261221} <= ids):
         return None
     if (hook_preset.get("pattern_id") == "official-christmas-snow-words"
@@ -205,9 +218,7 @@ def script_review(result, context):
 
 
 def draft(event, references, assets, *, hook_preset=None):
-    if (hook_preset and hook_preset.get("pattern_id") in {"official-christmas-map", "official-christmas-snow-words"}
-            and christmas_skin_lineup_topic(event)):
-        raise ValueError("The chosen Christmas map opening does not match the approved costume topic.")
+    event = event_for_selected_hook(event, hook_preset)
     context = {
         "event": {**event, "evidence": [{key: post[key] for key in ("id", "quote", "url")}
                                       for post in event["evidence"]]},
@@ -422,6 +433,7 @@ def marketing_checks(scenes):
 
 def review_human_revision(draft, event, edited_scenes):
     """Review a human script edit while keeping the original AI draft separate."""
+    event = event_for_selected_hook(event, draft.get("hook_preset"))
     revised = copy.deepcopy(draft)
     revised["scenes"] = checked_storyboard(
         {"title": draft["title"], "scenes": edited_scenes},
@@ -452,9 +464,7 @@ def review_human_revision(draft, event, edited_scenes):
 
 def regenerate_from_description(draft, event, edited_scenes, description):
     """Rewrite the script to fit editor-specified shot lengths and direction."""
-    if ((draft.get("hook_preset") or {}).get("pattern_id") in {"official-christmas-map", "official-christmas-snow-words"}
-            and christmas_skin_lineup_topic(event)):
-        raise ValueError("This snow-and-map storyboard does not match the approved costume topic. Approve a matching topic before regenerating it.")
+    event = event_for_selected_hook(event, draft.get("hook_preset"))
     if not description.strip():
         description = "Adapt narration and visual directions to the edited shot durations."
     edited_scenes = copy.deepcopy(edited_scenes)
