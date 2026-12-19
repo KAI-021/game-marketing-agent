@@ -12,6 +12,24 @@ class StoryboardRegenerationTests(unittest.TestCase):
                                          {"event": {}, "references": []})
         self.assertEqual(review, {"decision": "pass", "issues": []})
 
+    def test_narration_repair_keeps_the_shot_plan_and_fixes_pacing(self):
+        original = {"title": "Winter event", "scenes": self._scenes([3, 7, 7, 9, 7])}
+        original["scenes"][1]["narration"] = (
+            "Look at the snowy town today. Choose a festive activity here. "
+            "Find another surprise in this place."
+        )
+        with patch.object(video, "chat", return_value={"scenes": [
+            {"narration": "Look at the snow."},
+            {"narration": "Look at the snowy town today. Choose a festive activity here."},
+            {"narration": "Look at the snowy town today. Choose a festive activity here."},
+            {"narration": "Look at the snowy town today. Choose a festive activity here. Find another surprise in this place."},
+            {"narration": "Look at the snowy town today. Choose a festive activity here."},
+        ]}):
+            repaired = video.repair_narration_pacing(original, {"evidence": []}, ["Shot 2 pacing"])
+        self.assertEqual([s["seconds"] for s in repaired["scenes"]], [3, 7, 7, 9, 7])
+        self.assertEqual(video.narration_pacing_feedback(repaired["scenes"]), [])
+        self.assertEqual(original["scenes"][1]["narration"].count("."), 3)
+
     def test_chinese_duration_request_and_first_shot_edit(self):
         self.assertEqual(
             video.requested_durations_from_description("第一个分镜改成5秒，第四镜改成9s"),

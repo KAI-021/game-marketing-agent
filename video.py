@@ -293,6 +293,16 @@ def draft(event, references, assets, *, hook_preset=None):
         audit.append({"stage": "Writer", "attempt": attempt, "status": "Drafted", "details": []})
 
         warnings = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
+        if any("too fast to narrate" in issue or "spoken sentences" in issue
+               or "narration words" in issue for issue in warnings):
+            try:
+                proposed = repair_narration_pacing(proposed, event, warnings)
+                warnings = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
+                audit.append({"stage": "Narration repair", "attempt": attempt,
+                              "status": "Pass" if not warnings else "Revise", "details": warnings})
+            except (ValueError, KeyError, TypeError) as exc:
+                audit.append({"stage": "Narration repair", "attempt": attempt,
+                              "status": "Invalid", "details": [str(exc)]})
         if not hook_preset or hook_preset.get("topic_type") != "debate":
             warnings += marketing_checks(proposed["scenes"])
         audit.append({"stage": "Rules", "attempt": attempt,
@@ -360,6 +370,32 @@ def narration_pacing_feedback(scenes):
                 "Add a sourced viewer benefit or next action, not filler or repeated visuals."
             )
     return issues
+
+
+def repair_narration_pacing(proposed, event, issues):
+    """Repair short-video narration without changing the approved shot plan."""
+    original = proposed["scenes"]
+    durations = [float(scene["seconds"]) for scene in original]
+    response = chat(
+        "Rewrite only the English narration for every supplied shot to resolve the pacing issues. "
+        "Keep every shot's duration, evidence IDs, visual, subtitle, and purpose unchanged. "
+        "Use exactly round(seconds / 3) short sentences, with at most three spoken words per second. "
+        "A 7-second shot needs two sentences; a 9-second shot needs three. "
+        "Use only claims supported by the supplied evidence and avoid repeating the same idea. "
+        "Return JSON with scenes as a list of objects containing only narration, in the original order.",
+        {"scenes": original, "evidence": event["evidence"], "issues": issues},
+    )
+    rewrites = response.get("scenes")
+    if not isinstance(rewrites, list) or len(rewrites) != len(original):
+        raise ValueError("Narration repair returned the wrong shot count")
+    repaired = copy.deepcopy(proposed)
+    for scene, rewrite in zip(repaired["scenes"], rewrites):
+        if not isinstance(rewrite, dict) or not isinstance(rewrite.get("narration"), str):
+            raise ValueError("Narration repair returned an invalid line")
+        scene["narration"] = rewrite["narration"].strip()
+    if [float(scene["seconds"]) for scene in repaired["scenes"]] != durations:
+        raise ValueError("Narration repair changed a shot duration")
+    return repaired
 
 
 def marketing_checks(scenes):
