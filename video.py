@@ -604,7 +604,8 @@ def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
     canvas = Image.new("RGBA", (1280, 720))
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.load_default(size=38)
-    y = min(626, picture_bottom - 70)
+    # Keep subtitles a little lower while retaining a small bottom safe area.
+    y = min(644, picture_bottom - 52)
     if text.strip():
         lines = "\n".join(textwrap.wrap(text, width=54))
         left, top, right, bottom = draw.multiline_textbbox((0, 0), lines, font=font, spacing=6)
