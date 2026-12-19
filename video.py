@@ -603,21 +603,21 @@ def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
     canvas = Image.new("RGBA", (1280, 720))
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.load_default(size=38)
-    lines = "\n".join(textwrap.wrap(text, width=54))
-    left, top, right, bottom = draw.multiline_textbbox((0, 0), lines, font=font, spacing=6)
-    y = min(626, picture_bottom - 70) - (bottom - top) // 2
-    draw.rounded_rectangle((90, y - 14, 1190, y + bottom - top + 20), 16, fill=(0, 0, 0, 200))
-    draw.multiline_text((640 - (right - left) // 2, y), lines, font=font, spacing=6,
-                        align="center", fill="white")
+    if text.strip():
+        lines = "\n".join(textwrap.wrap(text, width=54))
+        left, top, right, bottom = draw.multiline_textbbox((0, 0), lines, font=font, spacing=6)
+        y = min(626, picture_bottom - 70) - (bottom - top) // 2
+        draw.rounded_rectangle((90, y - 14, 1190, y + bottom - top + 20), 16, fill=(0, 0, 0, 200))
+        draw.multiline_text((640 - (right - left) // 2, y), lines, font=font, spacing=6,
+                            align="center", fill="white")
     if emphasis and emphasis.strip() and emphasis.strip() != text.strip():
         emphasis_font = ImageFont.load_default(size=30)
         label = " ".join(emphasis.strip().split())
         left2, top2, right2, bottom2 = draw.textbbox((0, 0), label, font=emphasis_font)
         x2 = 640 - (right2 - left2) // 2
         y2 = max(30, y - 72)
-        draw.rounded_rectangle((x2 - 24, y2 - 12, x2 + (right2 - left2) + 24, y2 + (bottom2 - top2) + 14),
-                               14, fill=(255, 196, 74, 235))
-        draw.text((x2, y2), label, font=emphasis_font, fill=(30, 42, 58))
+        draw.text((x2, y2), label, font=emphasis_font, fill=(255, 220, 90),
+                  stroke_width=2, stroke_fill=(25, 35, 50))
     label = "AI narration"
     if attribution:
         label += " | Footage: " + attribution
@@ -627,6 +627,31 @@ def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
     draw.rounded_rectangle((16, 14, 900, bottom + 12), 12, fill=(0, 0, 0, 185))
     draw.multiline_text((30, 27), badge, font=badge_font, spacing=4, fill="white")
     canvas.save(output)
+
+
+def subtitle_sentences(text, seconds):
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+", str(text).strip()) if part.strip()]
+    if not parts:
+        return []
+    weights = [max(1, len(re.findall(r"\b[\w'-]+\b", part))) for part in parts]
+    total = sum(weights)
+    cursor = 0.0
+    result = []
+    for index, (part, weight) in enumerate(zip(parts, weights)):
+        end = float(seconds) if index == len(parts) - 1 else cursor + float(seconds) * weight / total
+        result.append((cursor, end, part))
+        cursor = end
+    return result
+
+
+def write_srt(text, seconds, path):
+    def stamp(value):
+        whole = int(value)
+        return f"00:00:{whole:02d},{int((value - whole) * 1000):03d}"
+    rows = []
+    for index, (start, end, sentence) in enumerate(subtitle_sentences(text, seconds), 1):
+        rows.extend([str(index), f"{stamp(start)} --> {stamp(end)}", sentence, ""])
+    path.write_text("\n".join(rows), encoding="utf-8")
 
 
 def content_crop(path, start, folder):
@@ -751,8 +776,10 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
             picture_bottom = (720 + picture_height) // 2
             # Bottom captions must match the spoken audio exactly. The shorter
             # subtitle/card title is reserved for the separate emphasis layer.
-            caption(scene["narration"], folder / f"caption{number}.png", credit, picture_bottom,
+            caption("", folder / f"caption{number}.png", credit, picture_bottom,
                     scene.get("card_title") or scene.get("emphasis") or scene.get("subtitle") or "")
+            subtitle_file = folder / f"subtitle{number}.srt"
+            write_srt(scene["narration"], length, subtitle_file)
             output = f"scene{number}.mp4"
             # Extend the last frame when the selected clip ends before the scene.
             filters = (f"[0:v]{crop}split=2[backsrc][frontsrc];"
@@ -762,7 +789,8 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                        "setsar=1[foreground];"
                        "[background][foreground]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,"
                        f"tpad=stop_mode=clone:stop_duration={length}[base];"
-                       "[base][2:v]overlay=eof_action=repeat:format=auto[v]")
+                       "[base][2:v]overlay=eof_action=repeat:format=auto[emphasis];"
+                       f"[emphasis]subtitles='{subtitle_file.name}':force_style='FontName=Arial,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,Outline=2,Shadow=0,Alignment=2,MarginV=38'[v]")
             input_options = ["-loop", "1", "-framerate", "30"] if illustrated else [
                 "-ss", str(float(scene["start"]))]
             ffmpeg([*input_options, "-i", path.name,
