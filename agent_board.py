@@ -8,12 +8,14 @@ AGENTS = (
     ("hooks", "Hook Analyst"),
     ("writer", "Script Writer"),
     ("review", "Script Reviewer"),
+    ("video", "Video Generator"),
 )
 STEP_DETAILS = (
     "Collect discussion",
     "Choose the hook",
     "Write the storyboard",
     "Review and export",
+    "Generate the video",
 )
 
 
@@ -176,7 +178,7 @@ def workflow_graph():
         unsafe_allow_html=True,
     )
     with st.container(key="workflow-graph"):
-        columns = st.columns([1, .18, 1, .18, 1, .18, 1], gap="small")
+        columns = st.columns([1, .18, 1, .18, 1, .18, 1, .18, 1], gap="small")
         for index, (key, name) in enumerate(AGENTS):
             with columns[index * 2], st.container(key=f"node-{key}"):
                 st.button(t(name), key=f"open-node-{key}", use_container_width=True,

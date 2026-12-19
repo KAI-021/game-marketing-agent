@@ -598,7 +598,7 @@ def ffmpeg(args, folder):
         raise ValueError("FFmpeg failed: " + (message[-1][:160] if message else str(result.returncode)))
 
 
-def caption(text, output, attribution="", picture_bottom=720):
+def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
     canvas = Image.new("RGBA", (1280, 720))
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.load_default(size=38)
@@ -608,6 +608,15 @@ def caption(text, output, attribution="", picture_bottom=720):
     draw.rounded_rectangle((90, y - 14, 1190, y + bottom - top + 20), 16, fill=(0, 0, 0, 200))
     draw.multiline_text((640 - (right - left) // 2, y), lines, font=font, spacing=6,
                         align="center", fill="white")
+    if emphasis and emphasis.strip() and emphasis.strip() != text.strip():
+        emphasis_font = ImageFont.load_default(size=30)
+        label = " ".join(emphasis.strip().split())
+        left2, top2, right2, bottom2 = draw.textbbox((0, 0), label, font=emphasis_font)
+        x2 = 640 - (right2 - left2) // 2
+        y2 = max(30, y - 72)
+        draw.rounded_rectangle((x2 - 24, y2 - 12, x2 + (right2 - left2) + 24, y2 + (bottom2 - top2) + 14),
+                               14, fill=(255, 196, 74, 235))
+        draw.text((x2, y2), label, font=emphasis_font, fill=(30, 42, 58))
     label = "AI narration"
     if attribution:
         label += " | Footage: " + attribution
@@ -724,7 +733,8 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                 crop, content_width, content_height = content_crop(path, float(scene["start"]), folder)
             picture_height = min(720, int(1280 * content_height / content_width))
             picture_bottom = (720 + picture_height) // 2
-            caption(scene["subtitle"], folder / f"caption{number}.png", credit, picture_bottom)
+            caption(scene["subtitle"], folder / f"caption{number}.png", credit, picture_bottom,
+                    scene.get("card_title") or scene.get("emphasis") or "")
             output = f"scene{number}.mp4"
             # Extend the last frame when the selected clip ends before the scene.
             filters = (f"[0:v]{crop}split=2[backsrc][frontsrc];"
