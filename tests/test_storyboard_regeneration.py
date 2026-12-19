@@ -21,6 +21,39 @@ class StoryboardRegenerationTests(unittest.TestCase):
                                          {"event": {}, "references": []})
         self.assertEqual(review, {"decision": "pass", "issues": []})
 
+    def test_editor_selected_long_shot_style_is_advice(self):
+        issue = {"scene": 4, "severity": "blocker", "reason": "The 20-second shot is a procedural news-bulletin walkthrough.",
+                 "fix": "Vary the beats."}
+        with patch.object(video, "chat", return_value={"decision": "revise", "issues": [issue]}):
+            review = video.script_review({"scenes": self._scenes([5, 5, 7, 20, 7])},
+                                         {"event": {}, "references": []})
+        self.assertEqual(review["decision"], "pass")
+        self.assertEqual(review["issues"][0]["severity"], "advice")
+
+    def test_unsupported_snow_closing_is_grounded_during_regeneration(self):
+        draft = {"title": "Snow", "scenes": self._scenes([5, 7, 7, 9, 7]),
+                 "hook_preset": {"pattern_id": "official-christmas-snow-words", "evidence_ids": [1]}}
+        event = {"evidence": [{"id": 1, "quote": "Words in the snow", "url": "https://example.com",
+                               "source_type": "official"}]}
+
+        def fake_chat(prompt, context):
+            scenes = copy.deepcopy(context["requested_scenes"])
+            for scene in scenes:
+                count = round(scene["seconds"] / 3)
+                scene["narration"] = "Look at the snowy Christmas scene today. " * count
+            scenes[-1]["narration"] = "Look at the words waiting there for you. What will you find?"
+            scenes[-1]["visual"] = "Hold the visible result."
+            return {"scenes": scenes}
+
+        with patch.object(video, "chat", side_effect=fake_chat), patch.object(
+            video, "review_human_revision",
+            side_effect=lambda draft, event, scenes: {**draft, "scenes": scenes, "agent_audit": []},
+        ):
+            result = video.regenerate_from_description(draft, event, draft["scenes"], "Keep the durations.")
+        self.assertEqual(result["scenes"][-1]["narration"],
+                         "The Christmas map is open. Find the words in the snow yourself.")
+        self.assertNotIn("visible result", result["scenes"][-1]["visual"])
+
     def test_narration_repair_keeps_the_shot_plan_and_fixes_pacing(self):
         original = {"title": "Winter event", "scenes": self._scenes([3, 7, 7, 9, 7])}
         original["scenes"][1]["narration"] = (

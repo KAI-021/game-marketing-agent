@@ -195,8 +195,9 @@ def script_review(result, context):
         'game characters, or official logos. Check attribution and disclosure directions where applicable. '
         'Return JSON {"decision":"pass|revise","issues":[{"scene":1,"severity":"blocker|advice",'
         '"reason":"","fix":""}]}. Use scene 0 for a whole-video issue. '
-        'Mark unsupported factual claims, unfilmable invented action, promotional news-bulletin structure, '
-        'and forbidden media instructions as blockers. Give a concrete rewrite suggestion for every issue. '
+        'Mark unsupported factual claims, unfilmable invented action, and forbidden media instructions as blockers. '
+        'A long editor-selected shot, procedural narration, news-bulletin tone, or a less relevant but sourced '
+        'Christmas activity is creative advice, not a blocker. Give a concrete rewrite suggestion for every issue. '
         'Never penalize a missing source file at script review. Asset matching checks availability separately. '
         'Passing with advice or no issues is valid. Every revise decision must contain at least one blocker.',
         {"event": context["event"], "references": context["references"],
@@ -212,6 +213,12 @@ def script_review(result, context):
             raise ValueError("The script reviewer returned an invalid issue")
         if not all(isinstance(issue.get(key), str) and issue[key].strip() for key in ("reason", "fix")):
             raise ValueError("Review issues require both a reason and a proposed fix")
+        reason = issue["reason"].casefold()
+        if issue["severity"] == "blocker" and any(term in reason for term in (
+                "news-bulletin", "procedural", "step-by-step", "20-second shot",
+                "too long", "marketing style", "promo beat")) and not any(term in reason for term in (
+                "unsupported factual", "invented gameplay", "unfilmable", "forbidden media")):
+            issue["severity"] = "advice"
     # The issue severities are the actionable review result when the model contradicts itself.
     decision = "revise" if any(issue["severity"] == "blocker" for issue in issues) else "pass"
     return {"decision": decision, "issues": issues}
@@ -488,6 +495,12 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             "Preserve a human-selected hook's factual premise, but expand its line when the editor lengthens it. "
             "Put a concrete, sourced opening payoff on screen within the first three seconds even if shot one is longer. "
             "Use close paraphrases of documented features, avoiding invented actions or promised outcomes. "
+            "When the selected topic is words in the Christmas snow, the cited announcement only establishes "
+            "that this activity exists. Do not claim specific words, an on-screen result, or words waiting "
+            "for the viewer. End with an invitation to find the words in-game. Direct the editor to film "
+            "the activity as it actually appears without staging a result. "
+            "Respect even a 20-second editor-selected Christmas market shot; vary the beats and narration "
+            "instead of shortening or replacing that documented activity. "
             "Cite only the supplied evidence IDs and do not invent gameplay, rewards, or visuals. "
             "Return JSON with title and scenes, each scene containing seconds, narration, subtitle, visual, "
             "purpose, card_title, evidence_ids, and structure_ids. No commentary outside JSON.",
@@ -506,6 +519,14 @@ def regenerate_from_description(draft, event, edited_scenes, description):
                 {row["id"] for row in event["evidence"]},
                 {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
             )
+            if (draft.get("hook_preset") or {}).get("pattern_id") == "official-christmas-snow-words":
+                closing = proposed["scenes"][-1]
+                if re.search(r"words? (?:waiting|there for you)|visible result|what will you find",
+                             closing["narration"] + " " + closing["visual"] + " " + closing["subtitle"], re.I):
+                    closing["narration"] = "The Christmas map is open. Find the words in the snow yourself."
+                    closing["subtitle"] = "Find the words in the snow"
+                    closing["visual"] = ("Record the words-in-the-snow activity as it actually appears in "
+                                         "your own gameplay; do not stage text or promise a specific result.")
             pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
             if any("too fast to narrate" in issue or "spoken sentences" in issue
                    or "narration words" in issue for issue in pacing):
