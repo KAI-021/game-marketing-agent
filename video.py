@@ -780,7 +780,11 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
             picture_bottom = (720 + picture_height) // 2
             # Render one caption image per sentence and switch them in the video.
             # A single static image would make the whole narration appear at once.
-            sentences = subtitle_sentences(scene["narration"], length) or [(0, length, scene["narration"])]
+            # The TTS track can finish before the shot ends. Time subtitle
+            # switches to the actual spoken duration, not the full shot length.
+            spoken_seconds = min(length, duration / max(float(pace), 0.01))
+            sentences = (subtitle_sentences(scene["narration"], spoken_seconds)
+                         or [(0, spoken_seconds, scene["narration"])])
             caption_paths = []
             for sentence_index, (_, _, sentence) in enumerate(sentences):
                 caption_path = folder / f"caption{number}_{sentence_index}.png"
