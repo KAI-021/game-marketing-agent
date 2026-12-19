@@ -617,7 +617,7 @@ def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
         label = " ".join(emphasis.strip().split())
         left2, top2, right2, bottom2 = draw.textbbox((0, 0), label, font=emphasis_font)
         x2 = 640 - (right2 - left2) // 2
-        y2 = max(30, y - 72)
+        y2 = 42
         draw.text((x2, y2), label, font=emphasis_font, fill=(255, 220, 90),
                   stroke_width=2, stroke_fill=(25, 35, 50))
     label = "AI narration"
@@ -778,7 +778,7 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
             picture_bottom = (720 + picture_height) // 2
             # Bottom captions must match the spoken audio exactly. The shorter
             # subtitle/card title is reserved for the separate emphasis layer.
-            caption("", folder / f"caption{number}.png", credit, picture_bottom,
+            caption(scene["narration"], folder / f"caption{number}.png", credit, picture_bottom,
                     scene.get("card_title") or scene.get("emphasis") or scene.get("subtitle") or "")
             subtitle_file = folder / f"subtitle{number}.srt"
             write_srt(scene["narration"], length, subtitle_file)
