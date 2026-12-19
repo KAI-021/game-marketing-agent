@@ -30,29 +30,36 @@ class StoryboardRegenerationTests(unittest.TestCase):
         self.assertEqual(review["decision"], "pass")
         self.assertEqual(review["issues"][0]["severity"], "advice")
 
-    def test_unsupported_snow_closing_is_grounded_during_regeneration(self):
-        draft = {"title": "Snow", "scenes": self._scenes([5, 7, 7, 9, 7]),
-                 "hook_preset": {"pattern_id": "official-christmas-snow-words", "evidence_ids": [1]}}
-        event = {"evidence": [{"id": 1, "quote": "Words in the snow", "url": "https://example.com",
+    def test_unsupported_outcome_is_retried_for_any_topic(self):
+        draft = {"title": "Event", "scenes": self._scenes([5, 7, 7, 9, 7])}
+        event = {"evidence": [{"id": 1, "quote": "A new activity is available", "url": "https://example.com",
                                "source_type": "official"}]}
+        attempts = []
 
         def fake_chat(prompt, context):
+            self.assertIn("For every topic", prompt)
+            attempts.append(context["previous_feedback"])
             scenes = copy.deepcopy(context["requested_scenes"])
             for scene in scenes:
                 count = round(scene["seconds"] / 3)
-                scene["narration"] = "Look at the snowy Christmas scene today. " * count
-            scenes[-1]["narration"] = "Look at the words waiting there for you. What will you find?"
-            scenes[-1]["visual"] = "Hold the visible result."
+                scene["narration"] = "Explore the new event activity today. " * count
+            scenes[-1]["visual"] = "Show the documented activity."
+            if not context["previous_feedback"]:
+                scenes[-1]["visual"] = "Hold the invented result."
             return {"scenes": scenes}
 
+        def fake_review(draft, event, scenes):
+            if "invented result" in scenes[-1]["visual"]:
+                raise ValueError("Shot 5: An on-screen result is not established by the cited evidence")
+            return {**draft, "scenes": scenes, "agent_audit": []}
+
         with patch.object(video, "chat", side_effect=fake_chat), patch.object(
-            video, "review_human_revision",
-            side_effect=lambda draft, event, scenes: {**draft, "scenes": scenes, "agent_audit": []},
+            video, "review_human_revision", side_effect=fake_review,
         ):
             result = video.regenerate_from_description(draft, event, draft["scenes"], "Keep the durations.")
-        self.assertEqual(result["scenes"][-1]["narration"],
-                         "The Christmas map is open. Find the words in the snow yourself.")
-        self.assertNotIn("visible result", result["scenes"][-1]["visual"])
+        self.assertEqual([row["seconds"] for row in result["scenes"]], [5, 7, 7, 9, 7])
+        self.assertEqual(len(attempts), 2)
+        self.assertIn("not established", attempts[1][0])
 
     def test_narration_repair_keeps_the_shot_plan_and_fixes_pacing(self):
         original = {"title": "Winter event", "scenes": self._scenes([3, 7, 7, 9, 7])}
