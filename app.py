@@ -833,12 +833,6 @@ if node == "writer":
                   on_click=lambda: st.session_state.update(workflow_node="review"))
 
 if node == "review" or node == "video":
-    if node == "review":
-        st.info(t("Script checks are complete? Continue to Video Generator for media matching and rendering."))
-        if st.button(t("Continue to Video Generator"), type="primary", key=f"go-to-video-{game}"):
-            st.session_state["workflow_node"] = "video"
-            save_project(project_id, game, state, "video")
-            st.rerun()
     archived_videos = saved_videos(project_id, game)
     if archived_videos:
         with st.expander(t("Saved videos"), expanded=True):
@@ -877,6 +871,11 @@ if node == "review" or node == "video":
         st.download_button(t("Download storyboard and recording brief"), shot_brief(draft, topic),
                            file_name="storyboard-and-recording-brief.md", mime="text/markdown")
         if node == "review":
+            st.info(t("Script checks are complete? Continue to Video Generator for media matching and rendering."))
+            if st.button(t("Continue to Video Generator"), type="primary", key=f"go-to-video-{game}"):
+                st.session_state["workflow_node"] = "video"
+                save_project(project_id, game, state, "video")
+                st.rerun()
             st.stop()
         st.subheader(t("2. Upload production footage"))
         st.caption(t("Film or source the shots above. Upload the original clips and keep their credits with the files."))
