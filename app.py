@@ -908,14 +908,6 @@ if node == "review" or node == "video":
             st.info(t("Upload production footage to check the visual matches."))
         else:
             st.caption(t("You can assign clips manually in the Media column below; automatic matching is optional."))
-        if st.button(t("Check library footage against the storyboard"), key=f"visual-match-{game}",
-                     disabled=not library_clips or bool(draft.get("blocked"))):
-            try:
-                with st.spinner(t("Checking timestamped source frames")):
-                    state["visual_matches"] = step(state, "Visual matching",
-                                                   lambda: match_visual(game, draft["scenes"], library_clips))
-            except (ValueError, OSError, RuntimeError, KeyError, TypeError, TimeoutExpired) as exc:
-                report_error(exc)
         visual_scenes, visual_audit = state.get("visual_matches", (draft["scenes"], []))
         suggestions = copy.deepcopy(visual_scenes)
         if visual_audit:
@@ -956,6 +948,15 @@ if node == "review" or node == "video":
                     scene["asset"] = f"Editorial card {scene['scene']}"
         if any(not row["asset"] for row in suggestions):
             st.caption(t("Select cleared media in the edit table to fill any gaps."))
+        if st.button(t("Check library footage against the storyboard"), key=f"visual-match-{game}",
+                     disabled=not library_clips or bool(draft.get("blocked"))):
+            try:
+                with st.spinner(t("Checking timestamped source frames")):
+                    state["visual_matches"] = step(state, "Visual matching",
+                                                   lambda: match_visual(game, draft["scenes"], library_clips))
+                st.rerun()
+            except (ValueError, OSError, RuntimeError, KeyError, TypeError, TimeoutExpired) as exc:
+                report_error(exc)
         initial = copy.deepcopy(state.get("before", suggestions))
         if state.get("before") and visual_audit:
             for row, original, chosen in zip(initial, visual_audit, chosen_audit):
