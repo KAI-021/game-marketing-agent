@@ -167,6 +167,21 @@ def infer_type(event):
     return "other"
 
 
+def christmas_skin_lineup_topic(event):
+    """Backward-compatible check for older Streamlit sessions.
+
+    Recent code no longer uses this filter, but keeping the helper available
+    prevents a rolling deploy from failing if an older app module is reloaded
+    alongside the current hook-patterns module.
+    """
+    focus = " ".join(str(event.get(key) or "") for key in
+                     ("title", "title_zh", "angle", "angle_zh", "angle_en")).casefold()
+    return bool(re.search(
+        r"reveal show|kevin|skin lineup|skin roundup|时装盘点|圣诞揭幕秀|圣诞时装",
+        focus,
+    ))
+
+
 def topic_type_eligible(event, topic_type):
     """Avoid treating an unrelated topic as a banner decision."""
     if topic_type != "pull":
