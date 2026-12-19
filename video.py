@@ -777,10 +777,15 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                 crop, content_width, content_height = content_crop(path, float(scene["start"]), folder)
             picture_height = min(720, int(1280 * content_height / content_width))
             picture_bottom = (720 + picture_height) // 2
-            # Bottom captions must match the spoken audio exactly. The shorter
-            # subtitle/card title is reserved for the separate emphasis layer.
-            caption(scene["narration"], folder / f"caption{number}.png", credit, picture_bottom,
-                    scene.get("card_title") or scene.get("emphasis") or scene.get("subtitle") or "")
+            # Render one caption image per sentence and switch them in the video.
+            # A single static image would make the whole narration appear at once.
+            sentences = subtitle_sentences(scene["narration"], length) or [(0, length, scene["narration"])]
+            caption_paths = []
+            for sentence_index, (_, _, sentence) in enumerate(sentences):
+                caption_path = folder / f"caption{number}_{sentence_index}.png"
+                caption(sentence, caption_path, credit, picture_bottom,
+                        scene.get("card_title") or scene.get("emphasis") or scene.get("subtitle") or "")
+                caption_paths.append(caption_path)
             subtitle_file = folder / f"subtitle{number}.srt"
             write_srt(scene["narration"], length, subtitle_file)
             output = f"scene{number}.mp4"
@@ -791,12 +796,19 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                        "[frontsrc]scale=1280:720:force_original_aspect_ratio=decrease,"
                        "setsar=1[foreground];"
                        "[background][foreground]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,"
-                       f"tpad=stop_mode=clone:stop_duration={length}[base];"
-                       "[base][2:v]overlay=eof_action=repeat:format=auto[v]")
+                       f"tpad=stop_mode=clone:stop_duration={length}[base];")
+            overlay_label = "base"
+            for sentence_index, (start, end, _) in enumerate(sentences):
+                next_label = f"sub{sentence_index}"
+                filters += (f"[{overlay_label}][{2 + sentence_index}:v]overlay=eof_action=repeat:format=auto:"
+                            f"enable='between(t,{start:.3f},{end:.3f})'[{next_label}];")
+                overlay_label = next_label
+            filters += f"[{overlay_label}]null[v]"
             input_options = ["-loop", "1", "-framerate", "30"] if illustrated else [
                 "-ss", str(float(scene["start"]))]
             ffmpeg([*input_options, "-i", path.name,
-                    "-i", f"voice{number}.wav", "-i", f"caption{number}.png",
+                    "-i", f"voice{number}.wav",
+                    *sum((["-loop", "1", "-i", caption_path.name] for caption_path in caption_paths), []),
                     "-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]",
                     "-map", "1:a:0", "-af", f"atempo={pace},apad", "-t", str(length), "-c:v", "libx264",
                     "-threads:v", "2", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-c:a", "aac",
