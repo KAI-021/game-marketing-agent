@@ -1070,7 +1070,6 @@ if node == "review" or node == "video":
                     state["rough"] = rendered
                     state["preview"] = (signature, rendered)
                     state["before"] = current
-                    save_video(project_id, game, "rough", rendered)
                     st.rerun()
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
@@ -1085,15 +1084,20 @@ if node == "review" or node == "video":
                                                          pace=pace_choice, background_music=music_bytes,
                                                          music_volume=music_volume))
                     state["preview"] = (signature, finished)
-                    save_video(project_id, game, "edited", finished)
                     st.rerun()
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
             with st.expander(t("Original rough cut")):
                 st.video(state["rough"])
+            if st.button(t("Save current video"), icon=":material/save:", key=f"save-rough-{signature}"):
+                save_video(project_id, game, "rough", state["rough"])
+                st.success(t("Video saved."))
             st.caption(t("The original rough cut is fixed. The regenerated video appears below."))
             if state.get("preview") and state["preview"][0] == signature:
                 st.video(state["preview"][1])
+                if st.button(t("Save current video"), icon=":material/save:", key=f"save-edited-{signature}"):
+                    save_video(project_id, game, "edited", state["preview"][1])
+                    st.success(t("Video saved."))
                 note = st.text_input(t("Review note (optional)"), key=f"note-{signature}")
                 reviewed = st.checkbox(t("I reviewed the visuals, subtitles, narration, evidence, and credits for this version."),
                                        key=f"review-{signature}")

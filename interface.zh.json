@@ -17,6 +17,8 @@
   "Write the storyboard": "生成英文分镜",
   "Review and export": "质检并导出",
   "Generate the video": "生成视频",
+  "Save current video": "保存当前视频",
+  "Video saved.": "视频已保存。",
   "Continue to Video Generator": "进入视频生成",
   "Script checks are complete? Continue to Video Generator for media matching and rendering.": "脚本质检完成后，可进入视频生成进行素材匹配和渲染。",
   "下一步：检查素材库并匹配到分镜，然后继续粗剪。": "下一步：检查素材库并匹配到分镜，然后继续粗剪。",
