@@ -837,6 +837,7 @@ if node == "review" or node == "video":
         st.info(t("Script checks are complete? Continue to Video Generator for media matching and rendering."))
         if st.button(t("Continue to Video Generator"), type="primary", key=f"go-to-video-{game}"):
             st.session_state["workflow_node"] = "video"
+            save_project(project_id, game, state, "video")
             st.rerun()
     archived_videos = saved_videos(project_id, game)
     if archived_videos:
