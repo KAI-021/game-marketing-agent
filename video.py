@@ -617,7 +617,8 @@ def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
         label = " ".join(emphasis.strip().split())
         left2, top2, right2, bottom2 = draw.textbbox((0, 0), label, font=emphasis_font)
         x2 = 640 - (right2 - left2) // 2
-        y2 = 42
+        # Keep the emphasis below the attribution strip so it is not clipped.
+        y2 = 112
         draw.text((x2, y2), label, font=emphasis_font, fill=(255, 220, 90),
                   stroke_width=2, stroke_fill=(25, 35, 50))
     label = "AI narration"
