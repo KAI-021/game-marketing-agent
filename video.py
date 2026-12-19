@@ -322,6 +322,7 @@ def draft(event, references, assets, *, hook_preset=None):
                or "narration words" in issue for issue in warnings):
             try:
                 proposed = repair_narration_pacing(proposed, event, warnings, hook_preset)
+                proposed["scenes"] = fit_narration_durations(proposed["scenes"], 1.25)
                 warnings = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
                 audit.append({"stage": "Narration repair", "attempt": attempt,
                               "status": "Pass" if not warnings else "Revise", "details": warnings})
