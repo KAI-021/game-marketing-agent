@@ -6,6 +6,12 @@ import video
 
 
 class StoryboardRegenerationTests(unittest.TestCase):
+    def test_reviewer_uses_reported_blockers_when_decision_conflicts(self):
+        with patch.object(video, "chat", return_value={"decision": "revise", "issues": []}):
+            review = video.script_review({"scenes": self._scenes([3, 7, 7, 9, 7])},
+                                         {"event": {}, "references": []})
+        self.assertEqual(review, {"decision": "pass", "issues": []})
+
     def test_chinese_duration_request_and_first_shot_edit(self):
         self.assertEqual(
             video.requested_durations_from_description("第一个分镜改成5秒，第四镜改成9s"),

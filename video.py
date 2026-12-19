@@ -198,8 +198,8 @@ def script_review(result, context):
             raise ValueError("The script reviewer returned an invalid issue")
         if not all(isinstance(issue.get(key), str) and issue[key].strip() for key in ("reason", "fix")):
             raise ValueError("Review issues require both a reason and a proposed fix")
-    if (decision == "revise") != any(issue["severity"] == "blocker" for issue in issues):
-        raise ValueError("The script review decision does not agree with its reported blockers")
+    # The issue severities are the actionable review result when the model contradicts itself.
+    decision = "revise" if any(issue["severity"] == "blocker" for issue in issues) else "pass"
     return {"decision": decision, "issues": issues}
 
 

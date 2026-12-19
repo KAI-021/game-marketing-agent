@@ -597,6 +597,7 @@
   "Edit the storyboard before filming": "拍摄前修改分镜",
   "Save and review my revision": "保存修改并重新质检",
   "Save edits and adapt narration": "保存修改并按秒数调整旁白",
+  "After changing seconds, save to rewrite narration and visuals for the new timing.": "改完秒数后点击保存，系统会按新时长重写旁白和画面说明。",
   "Describe how to regenerate this storyboard": "描述你希望怎样重新生成分镜",
   "Example: Make shot one 5 seconds. Give each 9-second shot three short spoken sentences.": "例如：第一镜改成 5 秒；9 秒的镜头写三句简短旁白。",
   "Regenerate from my description": "按我的描述重新生成分镜",
