@@ -948,7 +948,10 @@ if node == "review" or node == "video":
                     scene["asset"] = f"Editorial card {scene['scene']}"
         if any(not row["asset"] for row in suggestions):
             st.caption(t("Select cleared media in the edit table to fill any gaps."))
-        if st.button(t("Check library footage against the storyboard"), key=f"visual-match-{game}",
+        st.info(t("下一步：检查素材库并匹配到分镜，然后继续粗剪。"))
+        if st.button(t("Check library footage against the storyboard"), type="primary",
+                     icon=":material/search:", use_container_width=True,
+                     key=f"visual-match-{game}",
                      disabled=not library_clips or bool(draft.get("blocked"))):
             try:
                 with st.spinner(t("Checking timestamped source frames")):
