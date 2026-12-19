@@ -311,7 +311,7 @@ def draft(event, references, assets, *, hook_preset=None):
         if any("too fast to narrate" in issue or "spoken sentences" in issue
                or "narration words" in issue for issue in warnings):
             try:
-                proposed = repair_narration_pacing(proposed, event, warnings)
+                proposed = repair_narration_pacing(proposed, event, warnings, hook_preset)
                 warnings = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
                 audit.append({"stage": "Narration repair", "attempt": attempt,
                               "status": "Pass" if not warnings else "Revise", "details": warnings})
@@ -387,7 +387,7 @@ def narration_pacing_feedback(scenes):
     return issues
 
 
-def repair_narration_pacing(proposed, event, issues):
+def repair_narration_pacing(proposed, event, issues, hook_preset=None):
     """Repair short-video narration without changing the approved shot plan."""
     original = proposed["scenes"]
     durations = [float(scene["seconds"]) for scene in original]
@@ -397,8 +397,10 @@ def repair_narration_pacing(proposed, event, issues):
         "Use exactly round(seconds / 3) short sentences, with at most three spoken words per second. "
         "A 7-second shot needs two sentences; a 9-second shot needs three. "
         "Use only claims supported by the supplied evidence and avoid repeating the same idea. "
+        "Keep a human-selected opening line as the first sentence of shot one. "
         "Return JSON with scenes as a list of objects containing only narration, in the original order.",
-        {"scenes": original, "evidence": event["evidence"], "issues": issues},
+        {"scenes": original, "evidence": event["evidence"], "issues": issues,
+         "selected_opening": (hook_preset or {}).get("voiceover")},
     )
     rewrites = response.get("scenes")
     if not isinstance(rewrites, list) or len(rewrites) != len(original):
@@ -499,10 +501,19 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             if len(scenes) != len(edited_scenes) or any(
                     float(scene["seconds"]) != expected for scene, expected in zip(scenes, durations)):
                 raise ValueError("Keep every shot's requested duration exactly.")
-            candidate = review_human_revision(draft, event, scenes)
-            pacing = narration_pacing_feedback(candidate["scenes"])
+            proposed = checked_storyboard(
+                {"title": draft["title"], "scenes": scenes},
+                {row["id"] for row in event["evidence"]},
+                {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
+            )
+            pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
+            if any("too fast to narrate" in issue or "spoken sentences" in issue
+                   or "narration words" in issue for issue in pacing):
+                proposed = repair_narration_pacing(proposed, event, pacing, draft.get("hook_preset"))
+                pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
             if pacing:
                 raise ValueError("; ".join(pacing))
+            candidate = review_human_revision(draft, event, proposed["scenes"])
             candidate.setdefault("agent_audit", []).append(
                 {"stage": "Editor description", "attempt": attempt, "status": "Pass", "details": [description.strip()]})
             return candidate

@@ -71,7 +71,7 @@ class StoryboardRegenerationTests(unittest.TestCase):
             video, "review_human_revision", side_effect=fake_review
         ):
             result = video.regenerate_from_description(
-                draft, {"evidence": []}, edited,
+                draft, {"evidence": [{"id": 1, "quote": "Christmas event", "url": "https://example.com"}]}, edited,
                 "Make the first shot 5 seconds; shot 4 to 9s and write three sentences.",
             )
 
@@ -96,10 +96,48 @@ class StoryboardRegenerationTests(unittest.TestCase):
             video, "review_human_revision",
             side_effect=lambda draft, event, scenes: {**draft, "scenes": scenes, "agent_audit": []},
         ):
-            result = video.regenerate_from_description(draft, {"evidence": []}, edited, "")
+            result = video.regenerate_from_description(
+                draft, {"evidence": [{"id": 1, "quote": "Christmas event", "url": "https://example.com"}]}, edited, "")
 
         self.assertEqual(result["scenes"][0]["seconds"], 5)
         self.assertEqual(video.narration_pacing_feedback(result["scenes"]), [])
+
+    def test_description_regeneration_repairs_fast_first_shot(self):
+        draft = {"title": "Snow", "scenes": self._scenes([3, 7, 7, 9, 7]),
+                 "hook_preset": {"pattern_id": "official-christmas-snow-words",
+                                 "voiceover": "What does the snow say?", "evidence_ids": [1]}}
+        event = {"title": "Christmas event", "evidence": [
+            {"id": 1, "quote": "Words in the snow", "url": "https://example.com", "source_type": "official"}]}
+        calls = []
+
+        def fake_chat(prompt, context):
+            calls.append(context)
+            if "requested_scenes" in context:
+                scenes = copy.deepcopy(context["requested_scenes"])
+                scenes[0]["narration"] = "What does the snow say? Look closely at this wonderful Christmas feature waiting in the festive public map today."
+                for scene in scenes[1:]:
+                    scene["narration"] = "Look at the snowy town today. Choose a festive activity here."
+                    if scene["seconds"] == 9:
+                        scene["narration"] += " Find another surprise in this place."
+                return {"scenes": scenes}
+            return {"scenes": [
+                {"narration": "What does the snow say? Look right here."},
+                *[{"narration": "Look at the snowy town today. Choose a festive activity here."}
+                  for _ in range(2)],
+                {"narration": "Look at the snowy town today. Choose a festive activity here. Find another surprise in this place."},
+                {"narration": "Look at the snowy town today. Choose a festive activity here."},
+            ]}
+
+        edited = copy.deepcopy(draft["scenes"])
+        edited[0]["seconds"] = 5
+        with patch.object(video, "chat", side_effect=fake_chat), patch.object(
+            video, "review_human_revision",
+            side_effect=lambda draft, event, scenes: {**draft, "scenes": scenes, "agent_audit": []},
+        ):
+            result = video.regenerate_from_description(draft, event, edited, "")
+        self.assertEqual(result["scenes"][0]["seconds"], 5)
+        self.assertEqual(result["scenes"][0]["narration"], "What does the snow say? Look right here.")
+        self.assertEqual(len(calls), 2)
 
     @staticmethod
     def _scenes(durations):
