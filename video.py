@@ -749,8 +749,10 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                 crop, content_width, content_height = content_crop(path, float(scene["start"]), folder)
             picture_height = min(720, int(1280 * content_height / content_width))
             picture_bottom = (720 + picture_height) // 2
-            caption(scene["subtitle"], folder / f"caption{number}.png", credit, picture_bottom,
-                    scene.get("card_title") or scene.get("emphasis") or "")
+            # Bottom captions must match the spoken audio exactly. The shorter
+            # subtitle/card title is reserved for the separate emphasis layer.
+            caption(scene["narration"], folder / f"caption{number}.png", credit, picture_bottom,
+                    scene.get("card_title") or scene.get("emphasis") or scene.get("subtitle") or "")
             output = f"scene{number}.mp4"
             # Extend the last frame when the selected clip ends before the scene.
             filters = (f"[0:v]{crop}split=2[backsrc][frontsrc];"
