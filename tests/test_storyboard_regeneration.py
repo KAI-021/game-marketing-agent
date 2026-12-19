@@ -63,6 +63,12 @@ class StoryboardRegenerationTests(unittest.TestCase):
 
     def test_narration_repair_keeps_the_shot_plan_and_fixes_pacing(self):
         original = {"title": "Winter event", "scenes": self._scenes([3, 7, 7, 9, 7])}
+        for index, scene in enumerate(original["scenes"], start=1):
+            scene["scene"] = index
+            scene["narration"] = ("Look at the snowy town today. Choose a festive activity here."
+                                  if scene["seconds"] == 7 else
+                                  "Look at the snowy town today. Choose a festive activity here. Find another surprise in this place."
+                                  if scene["seconds"] == 9 else "Look at the snow.")
         original["scenes"][1]["narration"] = (
             "Look at the snowy town today. Choose a festive activity here. "
             "Find another surprise in this place."
@@ -178,6 +184,37 @@ class StoryboardRegenerationTests(unittest.TestCase):
         self.assertEqual(result["scenes"][0]["seconds"], 5)
         self.assertEqual(result["scenes"][0]["narration"], "What does the snow say? Look right here.")
         self.assertEqual(len(calls), 2)
+
+    def test_pacing_repair_retries_only_failing_shots(self):
+        draft = {"title": "Event", "scenes": self._scenes([5, 7, 7, 9, 7])}
+        event = {"evidence": [{"id": 1, "quote": "Event activity", "url": "https://example.com"}]}
+        repair_calls = []
+
+        def fake_chat(prompt, context):
+            if "requested_scenes" in context:
+                scenes = copy.deepcopy(context["requested_scenes"])
+                for scene in scenes:
+                    scene["narration"] = "See the new event activity today. Explore everything it offers now."
+                    if scene["seconds"] == 9:
+                        scene["narration"] += " Try it in the game."
+                scenes[2]["narration"] = "See the new event activity today. Explore everything it offers now. Try it in the game."
+                return {"scenes": scenes}
+            repair_calls.append(context["issues"])
+            lines = [{"narration": "This unrelated replacement should be ignored."}
+                     for _ in context["scenes"]]
+            lines[2]["narration"] = ("See the new event activity today. Explore everything it offers now. Try it in the game."
+                                      if len(repair_calls) == 1 else
+                                      "See the new event activity today. Explore everything it offers now.")
+            return {"scenes": lines}
+
+        with patch.object(video, "chat", side_effect=fake_chat), patch.object(
+            video, "review_human_revision",
+            side_effect=lambda draft, event, scenes: {**draft, "scenes": scenes, "agent_audit": []},
+        ):
+            result = video.regenerate_from_description(draft, event, draft["scenes"], "Keep the durations.")
+        self.assertEqual(len(repair_calls), 2)
+        self.assertEqual(result["scenes"][2]["narration"], "See the new event activity today. Explore everything it offers now.")
+        self.assertEqual(result["scenes"][1]["narration"], "See the new event activity today. Explore everything it offers now.")
 
     @staticmethod
     def _scenes(durations):

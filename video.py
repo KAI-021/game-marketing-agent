@@ -400,11 +400,15 @@ def repair_narration_pacing(proposed, event, issues, hook_preset=None):
     """Repair short-video narration without changing the approved shot plan."""
     original = proposed["scenes"]
     durations = [float(scene["seconds"]) for scene in original]
+    affected = {int(number) for number in re.findall(r"Shot (\d+)", "; ".join(issues))}
     response = chat(
-        "Rewrite only the English narration for every supplied shot to resolve the pacing issues. "
+        "Rewrite only the English narration for the shots named in the pacing issues. "
+        "Return all shots in their original order; repeat unaffected narration verbatim. "
         "Keep every shot's duration, evidence IDs, visual, subtitle, and purpose unchanged. "
-        "Use exactly round(seconds / 3) short sentences, with at most three spoken words per second. "
+        "Count sentences by terminal periods, question marks, or exclamation marks. "
+        "Use exactly max(1, round(seconds / 3)) short sentences, with at most three spoken words per second. "
         "A 7-second shot needs two sentences; a 9-second shot needs three. "
+        "For shots of six seconds or more, use at least round(seconds * 1.4) spoken words. "
         "Use only claims supported by the supplied evidence and avoid repeating the same idea. "
         "Keep a human-selected opening line as the first sentence of shot one. "
         "Return JSON with scenes as a list of objects containing only narration, in the original order.",
@@ -415,10 +419,11 @@ def repair_narration_pacing(proposed, event, issues, hook_preset=None):
     if not isinstance(rewrites, list) or len(rewrites) != len(original):
         raise ValueError("Narration repair returned the wrong shot count")
     repaired = copy.deepcopy(proposed)
-    for scene, rewrite in zip(repaired["scenes"], rewrites):
+    for index, (scene, rewrite) in enumerate(zip(repaired["scenes"], rewrites), start=1):
         if not isinstance(rewrite, dict) or not isinstance(rewrite.get("narration"), str):
             raise ValueError("Narration repair returned an invalid line")
-        scene["narration"] = rewrite["narration"].strip()
+        if index in affected:
+            scene["narration"] = rewrite["narration"].strip()
     if [float(scene["seconds"]) for scene in repaired["scenes"]] != durations:
         raise ValueError("Narration repair changed a shot duration")
     return repaired
@@ -522,9 +527,12 @@ def regenerate_from_description(draft, event, edited_scenes, description):
                 {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
             )
             pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
-            if any("too fast to narrate" in issue or "spoken sentences" in issue
-                   or "narration words" in issue for issue in pacing):
-                proposed = repair_narration_pacing(proposed, event, pacing, draft.get("hook_preset"))
+            for _ in range(3):
+                narration_issues = [issue for issue in pacing if any(
+                    term in issue for term in ("too fast to narrate", "spoken sentences", "narration words"))]
+                if not narration_issues:
+                    break
+                proposed = repair_narration_pacing(proposed, event, narration_issues, draft.get("hook_preset"))
                 pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
             if pacing:
                 raise ValueError("; ".join(pacing))
