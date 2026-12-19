@@ -250,14 +250,14 @@ def draft(event, references, assets, *, hook_preset=None):
                 'You are a game short-video creative director. Recommend a compelling reason to enter and play, '
                 'then build the shots around that experience. Do not make an event recap or a report on reactions. '
                 'Follow play_concept as the creative arc, adapting each beat to verified facts and available footage. '
-                'Prefer five shots of 3, 7, 7, 9, and 7 seconds. Give each shot a distinct job from the arc; '
+                'Prefer five shots of 3, 7, 7, 9, and 7 seconds unless the editor specifies different lengths. Give each shot a distinct job from the arc; '
                 'bring the most tangible verified payoff on screen by shot two. '
                 'When a proposed beat lacks evidence, replace it with another verified beat, not generic filler. '
                 'For each shot, ask: what does the viewer get to see or do in the game, and why would that make them want to try it? '
                 'A source citation is internal fact provenance; it does NOT mean the source post should appear on screen. '
                 'Never turn a cited player comment into a screenshot, quote card, or narrated reaction in a promotional video. '
                 'Prefer inviting, second-person lines over dates, update summaries, official announcements, or audience polling. '
-                'Match narration to shot length at about one spoken sentence per three seconds: one sentence for a 3-second hook, two sentences for a 6–7-second shot, and three sentences for an 8–10-second shot. '
+                'Match narration to shot length at about one spoken sentence per three seconds: one sentence for a 3-second hook, two sentences for a 6–7-second shot, three sentences for an 8–10-second shot, and about eight short sentences for a 25-second shot. '
                 'Keep each sentence short enough to speak clearly in its time slot. Give the voice something meaningful to say without repeating the caption or narrating every visible action. '
                 'If a source only reports anticipation, it does not establish a playable feature; use the official feature evidence instead. '
                 'You are writing an English game marketing short for the approved topic, not a news bulletin. '
@@ -288,7 +288,7 @@ def draft(event, references, assets, *, hook_preset=None):
                 'Never synthesize game footage, characters or official logos. '
                 'Return JSON {"title":"","scenes":[{"seconds":8,"narration":"","subtitle":"","visual":"",'
                 '"purpose":"","card_title":"","evidence_ids":[1],"structure_ids":[]}]}. '
-                'Prefer about 35 seconds and five shots; use four to seven shots totaling 30 to 60 seconds, each lasting at least 3 seconds. '
+                'Prefer about 35 seconds and five shots; use four to seven shots totaling 30 to 60 seconds, each lasting 3 to 25 seconds. '
                 'Make the first shot exactly three seconds for the chosen hook; keep captions brief and card titles under seven words. '
                 'Give each shot one continuous visual from a single source, with any montage split into separate shots. '
                 'Cite at least one supplied evidence ID per shot. Include a structure ID where a technique informed a shot. '
@@ -360,8 +360,8 @@ def draft(event, references, assets, *, hook_preset=None):
 def check_script(scenes):
     issues = []
     seconds = [float(s["seconds"]) for s in scenes]
-    if any(not 3 <= n <= 20 for n in seconds) or not 30 <= sum(seconds) <= 60:
-        issues.append("Each shot must be 3–20 seconds and the total must be 30–60 seconds")
+    if any(not 3 <= n <= 25 for n in seconds) or not 30 <= sum(seconds) <= 60:
+        issues.append("Each shot must be 3–25 seconds and the total must be 30–60 seconds")
     for scene, duration in zip(scenes, seconds):
         if any(not re.search(r"[A-Za-z]", str(scene[k])) or
                re.search(r"[\u3000-\u9fff]", str(scene[k])) for k in ("narration", "subtitle")):
@@ -488,8 +488,8 @@ def regenerate_from_description(draft, event, edited_scenes, description):
         if 1 <= shot <= len(edited_scenes):
             edited_scenes[shot - 1]["seconds"] = seconds
     durations = [float(row["seconds"]) for row in edited_scenes]
-    if any(not 3 <= seconds <= 20 for seconds in durations) or not 30 <= sum(durations) <= 60:
-        raise ValueError("Each shot must be 3–20 seconds and the total must be 30–60 seconds.")
+    if any(not 3 <= seconds <= 25 for seconds in durations) or not 30 <= sum(durations) <= 60:
+        raise ValueError("Each shot must be 3–25 seconds and the total must be 30–60 seconds.")
     feedback = []
     for attempt in range(1, 4):
         response = chat(
@@ -497,7 +497,7 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             "Keep exactly the supplied shot count and the supplied seconds for each shot, including shot one; "
             "the opening may be five seconds while its hook still works in the first three. "
             "Rewrite narration, subtitle, visual direction, and purpose to fit the description and duration. "
-            "Use roughly one short spoken sentence per three seconds: 3s = one, 5–7s = two, 8–10s = three. "
+            "Use roughly one short spoken sentence per three seconds: 3s = one, 5–7s = two, 8–10s = three, 20–25s = seven to eight. "
             "For longer shots, use the nearest number of three-second beats. Do not pad with repeated wording. "
             "Preserve a human-selected hook's factual premise, but expand its line when the editor lengthens it. "
             "Put a concrete, sourced opening payoff on screen within the first three seconds even if shot one is longer. "
