@@ -875,6 +875,8 @@ if node == "review" or node == "video":
             st.caption(t("Opening template used in this draft · {title}", title=t(used["title"])))
         st.download_button(t("Download storyboard and recording brief"), shot_brief(draft, topic),
                            file_name="storyboard-and-recording-brief.md", mime="text/markdown")
+        if node == "review":
+            st.stop()
         st.subheader(t("2. Upload production footage"))
         st.caption(t("Film or source the shots above. Upload the original clips and keep their credits with the files."))
         st.info(t("Next: upload your gameplay clips, assign one clip to each shot, render a rough cut, then download the MP4."))
