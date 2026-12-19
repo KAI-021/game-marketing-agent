@@ -833,17 +833,6 @@ if node == "writer":
                   on_click=lambda: st.session_state.update(workflow_node="review"))
 
 if node == "review" or node == "video":
-    archived_videos = saved_videos(project_id, game)
-    if archived_videos:
-        with st.expander(t("Saved videos"), expanded=True):
-            selected_video = st.selectbox(
-                t("Choose a saved video"), archived_videos,
-                format_func=lambda row: f"{row['saved_at'][:16]} · {t('Rough cut' if row['kind'] == 'rough' else 'Edited cut')} · {row['bytes'] / 1024 / 1024:.1f} MB",
-                key=f"saved-video-{game}")
-            st.download_button(t("Download saved MP4"),
-                               read_video(project_id, game, selected_video["id"]),
-                               file_name=f"game-marketing-{selected_video['id']}.mp4",
-                               mime="video/mp4", key=f"download-saved-video-{selected_video['id']}")
     draft = state.get("draft")
     if not draft:
         st.info(t("Generate a storyboard in Script Writer first."))
@@ -1122,6 +1111,17 @@ if node == "review" or node == "video":
                                                          "hook_preset": draft.get("hook_preset"),
                                                          "visual_matching": visual_audit})
                     st.download_button(t("Download MP4 and production record"), package, file_name="capstone-final.zip")
+    archived_videos = saved_videos(project_id, game)
+    if archived_videos:
+        with st.expander(t("Saved videos"), expanded=False):
+            selected_video = st.selectbox(
+                t("Choose a saved video"), archived_videos,
+                format_func=lambda row: f"{row['saved_at'][:16]} · {t('Rough cut' if row['kind'] == 'rough' else 'Edited cut')} · {row['bytes'] / 1024 / 1024:.1f} MB",
+                key=f"saved-video-{game}")
+            st.download_button(t("Download saved MP4"),
+                               read_video(project_id, game, selected_video["id"]),
+                               file_name=f"game-marketing-{selected_video['id']}.mp4",
+                               mime="video/mp4", key=f"download-saved-video-{selected_video['id']}")
     if state.get("workflow_log"):
         with st.expander(t("Workflow run log")):
             st.dataframe(state["workflow_log"], hide_index=True,
