@@ -604,10 +604,11 @@ def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
     canvas = Image.new("RGBA", (1280, 720))
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.load_default(size=38)
+    y = min(626, picture_bottom - 70)
     if text.strip():
         lines = "\n".join(textwrap.wrap(text, width=54))
         left, top, right, bottom = draw.multiline_textbbox((0, 0), lines, font=font, spacing=6)
-        y = min(626, picture_bottom - 70) - (bottom - top) // 2
+        y = y - (bottom - top) // 2
         draw.rounded_rectangle((90, y - 14, 1190, y + bottom - top + 20), 16, fill=(0, 0, 0, 200))
         draw.multiline_text((640 - (right - left) // 2, y), lines, font=font, spacing=6,
                             align="center", fill="white")
