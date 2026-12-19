@@ -1037,14 +1037,11 @@ if node == "review":
 
         def selected_assets():
             selected = dict(assets)
-            loaded = {}
             for row in current:
                 name = row["asset"]
                 if name in library_clips:
                     digest = library_clips[name]["digest"]
-                    if digest not in loaded:
-                        loaded[digest] = read_file(game, digest)
-                    selected[name] = loaded[digest]
+                    selected[name] = ("library", game, digest)
             return selected
 
         selected_names = {row["asset"] for row in current}

@@ -121,6 +121,17 @@ def read_file(game, digest):
     return row["payload"]
 
 
+def copy_file_to_path(game, digest, destination):
+    """Stream a library clip from SQLite without loading its entire BLOB into RAM."""
+    with closing(database()) as db:
+        row = db.execute("SELECT rowid FROM media WHERE game=? AND digest=?", (game, digest)).fetchone()
+        if not row:
+            raise ValueError("A selected source file is no longer in the media library.")
+        with db.blobopen("media", "payload", row["rowid"], readonly=True) as source, open(destination, "wb") as output:
+            while chunk := source.read(1024 * 1024):
+                output.write(chunk)
+
+
 def windows(items):
     result = {}
     for item in items:

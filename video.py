@@ -689,6 +689,7 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
     with tempfile.TemporaryDirectory(prefix="capstone-") as temp:
         folder = Path(temp)
         files = []
+        source_paths = {}
         for number, scene in enumerate(ordered):
             length = float(scene["seconds"])
             line = scene["narration"]
@@ -701,9 +702,18 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
             if duration / pace > length:
                 raise ValueError(f"Shot {scene['scene']} narration is {duration:.1f}s. Extend the shot or shorten the line.")
             source = assets[scene["asset"]]
-            illustrated = source.startswith(b"\x89PNG\r\n\x1a\n")
-            path = folder / f"asset{number}.{'png' if illustrated else 'mp4'}"
-            path.write_bytes(source)
+            if scene["asset"] not in source_paths:
+                if isinstance(source, tuple) and len(source) == 3 and source[0] == "library":
+                    from asset_library import copy_file_to_path
+                    path = folder / f"asset{number}.mp4"
+                    copy_file_to_path(source[1], source[2], path)
+                else:
+                    illustrated = source.startswith(b"\x89PNG\r\n\x1a\n")
+                    path = folder / f"asset{number}.{'png' if illustrated else 'mp4'}"
+                    path.write_bytes(source)
+                source_paths[scene["asset"]] = path
+            path = source_paths[scene["asset"]]
+            illustrated = path.suffix == ".png"
             (folder / f"voice{number}.wav").write_bytes(recorded)
             credit = (credits or {}).get(scene["asset"], {}).get("credit", "")
             if illustrated:
@@ -731,7 +741,7 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                     "-i", f"voice{number}.wav", "-i", f"caption{number}.png",
                     "-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]",
                     "-map", "1:a:0", "-af", f"atempo={pace},apad", "-t", str(length), "-c:v", "libx264",
-                    "-pix_fmt", "yuv420p", "-preset", "veryfast", "-c:a", "aac",
+                    "-threads:v", "2", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-c:a", "aac",
                     "-ar", "48000", "-ac", "2", output], folder)
             files.append(f"file '{output}'")
         (folder / "concat.txt").write_text("\n".join(files), encoding="ascii")
