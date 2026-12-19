@@ -778,7 +778,7 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
             picture_bottom = (720 + picture_height) // 2
             # Bottom captions must match the spoken audio exactly. The shorter
             # subtitle/card title is reserved for the separate emphasis layer.
-            caption(scene["narration"], folder / f"caption{number}.png", credit, picture_bottom,
+            caption("", folder / f"caption{number}.png", credit, picture_bottom,
                     scene.get("card_title") or scene.get("emphasis") or scene.get("subtitle") or "")
             subtitle_file = folder / f"subtitle{number}.srt"
             write_srt(scene["narration"], length, subtitle_file)
@@ -792,7 +792,7 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                        "[background][foreground]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,"
                        f"tpad=stop_mode=clone:stop_duration={length}[base];"
                        "[base][2:v]overlay=eof_action=repeat:format=auto[emphasis];"
-                       f"[emphasis]subtitles='{subtitle_file.name}':force_style='FontName=Arial,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,Outline=2,Shadow=0,Alignment=2,MarginV=38'[v]")
+                       f"[emphasis]subtitles=filename='{subtitle_file.name}':charenc=UTF-8:force_style='FontName=Arial,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,Outline=2,Shadow=0,Alignment=2,MarginV=38'[v]")
             input_options = ["-loop", "1", "-framerate", "30"] if illustrated else [
                 "-ss", str(float(scene["start"]))]
             ffmpeg([*input_options, "-i", path.name,
