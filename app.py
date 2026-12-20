@@ -782,6 +782,36 @@ if node == "writer":
             report_error(exc)
     draft = state.get("draft")
     if draft:
+        with st.form(f"writer-feedback-{game}-{state.get('revision', 0)}"):
+            writer_feedback = st.text_area(
+                "修改意见（基于当前分镜）" if st.session_state.get("interface-language", "zh") == "zh"
+                else "Revision feedback for this storyboard",
+                placeholder="说出要调整的地方；未提到的镜头会尽量保留。" if
+                st.session_state.get("interface-language", "zh") == "zh" else
+                "Describe the changes you want; other shots will be kept as close as possible.")
+            revise_from_writer = st.form_submit_button(
+                "按修改意见重新生成分镜" if st.session_state.get("interface-language", "zh") == "zh"
+                else "Regenerate storyboard from feedback", type="primary")
+        if revise_from_writer:
+            if not writer_feedback.strip():
+                st.warning("请先填写修改意见。" if st.session_state.get("interface-language", "zh") == "zh"
+                           else "Enter revision feedback first.")
+            else:
+                try:
+                    with st.spinner("正在按意见修改分镜" if st.session_state.get("interface-language", "zh") == "zh"
+                                    else "Revising the storyboard"):
+                        revised = step(state, "Human script revision review", lambda:
+                            v.regenerate_from_description(draft, state.get("hook_topic") or topic,
+                                                          draft["scenes"], writer_feedback))
+                    state.setdefault("ai_draft", copy.deepcopy(draft))
+                    state["draft"] = revised
+                    state["revision"] = state.get("revision", 0) + 1
+                    for item in ("rough", "before", "preview", "visual_matches"):
+                        state.pop(item, None)
+                    save_project(project_id, game, state, "writer")
+                    st.rerun()
+                except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+                    report_error(exc)
         st.caption(t("This storyboard is saved under the current project link. Open Saved project and storyboard versions to restore an earlier draft or download a backup."))
         if state.get("draft_is_previous"):
             st.info(t("Generation failed; the storyboard below is the previous draft."))
