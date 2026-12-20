@@ -593,6 +593,17 @@ def regenerate_from_description(draft, event, edited_scenes, description):
                 pacing = pacing_checks(proposed["scenes"])
             if pacing:
                 raise ValueError("; ".join(pacing))
+            if promo and description.strip():
+                compliance = chat(
+                    "Independently compare the editor's revision request with every proposed shot. "
+                    "Check narration, subtitles, visuals, purpose and closing card, including implied meaning. "
+                    "If the editor asked to remove a type of content, flag any remaining instances or "
+                    "closely related claims, even if worded differently. Also flag a request that was "
+                    "addressed in only one shot when other relevant shots remain unchanged. "
+                    "Return JSON {\"fulfilled\":true|false,\"issues\":[\"specific shot and needed change\"]}.",
+                    {"editor_request": description.strip(), "scenes": proposed["scenes"]})
+                if compliance.get("fulfilled") is False:
+                    raise ValueError("Editor request not fulfilled: " + "; ".join(compliance.get("issues") or []))
             if promo:
                 first = proposed["scenes"][0]
                 hook.update(title=first["subtitle"], on_screen_text=first["subtitle"],
