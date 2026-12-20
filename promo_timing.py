@@ -28,7 +28,8 @@ def adapt(draft, event, rows):
             "never more than 3 words per second. Each visual is a distinct concrete camera or edit cue "
             "for that line, no timestamps. Use only existing shots and permitted footage, no new facts, "
             "characters or effects. Vary framing and cuts rather than inventing actions. "
-            "Preserve the opening hook verbatim as the first line and retain the opening subtitle. "
+            "Remove any unsupported claims of power or combat strength. Close with an invitation "
+            "grounded in the existing footage. Preserve the opening hook verbatim as the first line and retain the opening subtitle. "
             "Use a short English subtitle per shot, no more than 120 characters. Keep the closing intent. "
             "Do not repeat or pad lines. Respect the edited order and meaning.",
             {"plan": plan, "opening": draft.get("hook_preset"), "feedback": feedback})
@@ -64,8 +65,9 @@ def adapt(draft, event, rows):
                 raise ValueError(" ".join(issues) or "Check sentence counts.")
             base = deepcopy(draft)
             first = updated[0]
-            base["hook_preset"].update(voiceover=first["narration"], on_screen_text=first["subtitle"],
-                                       first_shot=first["visual"])
+            if (base.get("hook_preset") or {}).get("pattern_id") in ("creator-promo", "character-action-showcase"):
+                base["hook_preset"].update(voiceover=first["narration"], on_screen_text=first["subtitle"],
+                                           first_shot=first["visual"])
             return video.review_human_revision(base, event, updated)
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
             feedback = str(exc)

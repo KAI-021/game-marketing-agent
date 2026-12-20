@@ -912,7 +912,18 @@ if node == "writer":
                              column_config=labels_for("Shot", "Chinese narration", "Chinese captions",
                                                       "Chinese visual direction", "Chinese intended effect"))
         with st.expander(t("Edit the storyboard before filming")):
-            with st.form(f"human-script-{game}-{state.get('revision', 0)}"):
+            import promo_timing
+            if game == "genshin":
+                timing_zh = st.session_state.get("interface-language", "zh") == "zh"
+                st.markdown("**旁白节奏检查**" if timing_zh else "**Narration timing**")
+                for shot in draft["scenes"]:
+                    sec = float(shot["seconds"])
+                    actual = len(v.subtitle_sentences(shot["narration"], sec))
+                    target = promo_timing.beats(sec)
+                    if actual != target:
+                        st.caption(f"第{shot['scene']}镜 · {sec:g}秒 · 当前{actual}句 → 目标{target}句" if timing_zh
+                                   else f"Shot {shot['scene']} · {sec:g}s · {actual} → {target} sentences")
+            with st.form(f"timing-editor-{game}-{state.get('revision', 0)}"):
                 edited_rows = st.data_editor(
                     [{key: scene[key] for key in ("scene", "seconds", "narration", "subtitle", "visual")}
                      for scene in draft["scenes"]], hide_index=True, num_rows="fixed",
@@ -940,9 +951,7 @@ if node == "writer":
                     updated = [{**scene, **row} for scene, row in zip(copy.deepcopy(draft["scenes"]), edited_rows)]
                     duration_changed = any(float(old["seconds"]) != float(new["seconds"])
                                            for old, new in zip(draft["scenes"], updated))
-                    import promo_timing
-                    timed_promo = (game == "genshin" and (draft.get("hook_preset") or {}).get("pattern_id")
-                                   in ("creator-promo", "character-action-showcase"))
+                    timed_promo = game == "genshin"
                     if (timed_promo and not regenerate_revision and not revision_description.strip()
                             and (duration_changed or promo_timing.needs_timing(updated))):
                         execute_revision = lambda: promo_timing.adapt(
