@@ -247,12 +247,15 @@ clips. No new factual claims. Use only footage described or explicitly planned b
             scenes = answer["scenes"]
             if not isinstance(scenes, list) or len(scenes) != 6:
                 raise ValueError("Expected six shots")
-            if brief_override is None or use_selected_hook:
-                scenes[0]["narration"] = preset["voiceover"]
-                scenes[0]["subtitle"] = preset["on_screen_text"]
-                scenes[0]["purpose"] = preset["style"]
+            # The selected opening hook owns shot 1.  The creator brief may
+            # refine the following footage, but must never silently replace
+            # the hook the user chose in Hook Analyst.
+            scenes[0]["narration"] = preset["voiceover"]
+            scenes[0]["subtitle"] = preset["on_screen_text"]
+            scenes[0]["purpose"] = preset["style"]
             for i, scene in enumerate(scenes):
-                scene.update(seconds=6 if i else 3, evidence_ids=[], structure_ids=[], card_title="")
+                hook_seconds = max(3, min(8, round(len(str(preset.get("voiceover", "")).split()) / 2.5)))
+                scene.update(seconds=hook_seconds if i == 0 else 6, evidence_ids=[], structure_ids=[], card_title="")
             plan = video.checked_storyboard(dict(title=answer["title"], scenes=scenes), set(), set(), solo=True)
             feedback = video.check_script(scenes) + video.marketing_checks(scenes)
             if feedback:
