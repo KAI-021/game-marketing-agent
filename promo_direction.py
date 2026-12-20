@@ -1,5 +1,6 @@
 """Creator-led promos, separate from the post-based editorial workflow."""
 import re
+import requests
 import streamlit as st
 import pipeline
 import video
@@ -16,7 +17,10 @@ If the creator specifies in-game footage, every opening shot must be explicitly 
 suggest live-action actors, real locations, or footage that would need to be fabricated.
 The hook must make sense for this subject in particular; reject lines that work unchanged for any character.
 If the inputs lack such details, do not invent them. Ask for a concrete character detail or footage instead.
-No comments, news, voice actor discussion, unlisted locations, characters, enemies or assets.
+Use official story and announcement excerpts only for facts they explicitly establish. Keep
+player comments separate; do not promote speculation to official story or release information.
+Do not make official context into an unrequested scene or imply that prose describes filmable footage.
+No voice actor discussion, unlisted locations, characters, enemies or assets.
 Never invent effects, game mechanics, rewards, dates, damage, speed records or causal links.
 Show the visual payoff immediately. Write natural, punchy ad copy, not camera instructions
 or descriptions in the voiceover. Avoid generic showcase labels. Keep production directions separate."""
@@ -28,15 +32,20 @@ def openings(brief, previous):
     for _ in range(2):
         answer = pipeline.chat(RULES + """
 Return JSON {"hooks":[{"style":"...","screen":"...","voice":"...","shot":"...",
-"style_zh":"...","screen_zh":"...","voice_zh":"...","shot_zh":"..."}]}.
-Rank the strongest recommendation first. Give five distinct creative angles, e.g. playful challenge, visual surprise, cinematic,
-suspense and invitation. Vary the opening action if possible. English screen <=6 words,
+"style_zh":"...","screen_zh":"...","voice_zh":"...","shot_zh":"...",
+"source_urls":[]}]}.
+Rank the strongest recommendation first. Give three to five distinct openings grounded in the
+specific available footage. Vary the opening action or framing only when the brief supports it;
+do not force a challenge, mystery, story premise, or invented character trait for variety.
+Each opening must show a recognizable requested action within three seconds. English screen <=6 words,
 voice <=8 words. They must complement each other. Give a specific 3-second filming plan
 in shot, including first frame and cut. Translate all four fields faithfully to Simplified Chinese.
 For character promos, do not use generic mystery, world-opening, detail-tease, or "she/her" hooks
 unless the supplied character-specific material makes that exact angle meaningful. Name or identify
 the character in the screen or voice, and ground the shot in an available or explicitly planned action.
-Do not reuse excluded headlines. No post citations needed for creative filming ideas.""",
+If screen or voice uses a fact from an official announcement, put its exact URL in source_urls.
+Use only URLs present in brief.official_sources. Footage-only creative lines can use an empty list.
+Do not reuse excluded headlines.""",
                                {"brief": brief, "excluded": sorted(seen)})
         for row in answer.get("hooks") or []:
             if not isinstance(row, dict) or any(not isinstance(row.get(k), str) or not row[k].strip()
@@ -48,40 +57,84 @@ Do not reuse excluded headlines. No post citations needed for creative filming i
                     or screen.casefold() == voice.casefold()
                     or any(r["voice"] == voice or r["style"] == row["style"] for r in results)):
                 continue
+            urls = row.get("source_urls", [])
+            allowed_urls = {source["url"] for source in brief.get("official_sources", [])}
+            if not isinstance(urls, list) or any(url not in allowed_urls for url in urls):
+                continue
             seen.add(screen)
             results.append(row)
             if len(results) == 5:
                 break
         if len(results) >= 3:
             break
-    if len(results) < 3:
-        raise ValueError("Fewer than three distinct openings returned. Retry or add a creative prompt.")
-    return results
+    if not results:
+        raise ValueError("No distinct opening returned. Add a concrete action or footage to the brief.")
+    review = pipeline.chat(
+        "Independently review these proposed character-promo openings against the creator brief. "
+        "Treat actions explicitly listed in the brief as planned footage, but reject invented "
+        "abilities, scenes, costumes, dialogue, songs, effects, character traits, or mechanics. "
+        "Reject generic copy that could fit any character, any first shot without a requested "
+        "visible action in the first three seconds, and any opening that contradicts a stated "
+        "constraint. Reject factual story, identity, or availability claims without a source_urls "
+        "entry whose excerpt actually supports that claim. Return JSON "
+        "{\"reviews\":[{\"index\":0,\"supported\":true,\"reason\":\"...\"}]}; "
+        "include one decision for every zero-based candidate index.",
+        {"brief": brief, "hooks": results},
+    )
+    decisions = {item.get("index"): item.get("supported") for item in review.get("reviews", [])
+                 if isinstance(item, dict)}
+    if any(decisions.get(index) not in (True, False) for index in range(len(results))):
+        raise ValueError("Opening review was incomplete. Retry generation.")
+    approved = [row for index, row in enumerate(results) if decisions[index] is True]
+    if not approved:
+        raise ValueError("No opening matched the supplied footage and constraints. Add a more specific brief.")
+    return approved
 
 
-def panel(game, topic, state, direction, zh, key):
+def panel(game, topic, state, direction, zh, key, persist=None):
     tr = lambda cn, en: cn if zh else en
-    solo = game == "genshin" and direction == "character"
     details = st.text_area(tr("创意提示词和可拍素材","Creative prompt and available footage"),
-        value="", key=key+"brief", placeholder=tr("写下想要的风格、画面和限制。","Describe the style, footage and constraints."))
-    st.caption(tr("可留空自动推荐。觉得不合适，填写提示词后重新生成。", "Leave blank for automatic ideas. Add a prompt and regenerate to adjust them."))
+        value=state.get("creator_prompt", "") if game == "genshin" else "", key=key+"brief",
+        placeholder=tr("写下想要的风格、画面和限制。","Describe the style, footage and constraints."))
+    solo = bool(re.search(r"单角色|只拍一个角色|不要队友|solo|one character|no teammates",
+                          details, re.I))
+    st.caption(tr("先写明可拍画面，再生成与角色相关的开场。",
+                  "Describe the footage first, then generate character-specific openings.") if game == "genshin"
+               else tr("可留空自动推荐。觉得不合适，填写提示词后重新生成。",
+                       "Leave blank for automatic ideas. Add a prompt and regenerate to adjust them."))
     brief = dict(game=pipeline.GAMES[game]["name"], subject=topic.get("title_zh") or topic["title"],
                  subject_en=topic.get("title_en") or topic["title"],
                  angle="" if details.strip() else topic.get("angle_zh") or topic.get("angle") or "",
                  direction=direction, footage=details.strip(), solo=solo)
-    if solo:
-        st.caption(tr("只拍一个角色，不换队友或解锁新地图。按实录确认动作。","One character, no teammates or new areas. Verify actions in game."))
     saved = state.get("promo_candidates") or {}
     rows = saved["rows"] if saved.get("brief") == brief else []
-    if st.button(tr("换一组创意" if rows else "自动推荐宣传开场","New ideas" if rows else "Recommend promo openings"),
-                 type="primary", key=key+"generate"):
+    if st.button(tr("换一组创意" if rows else "生成角色宣传开场" if direction == "character" else "自动推荐宣传开场",
+                    "New ideas" if rows else "Recommend character openings" if direction == "character" else "Recommend promo openings"),
+                 type="primary", key=key+"generate", disabled=game == "genshin" and not details.strip()):
         try:
+            if game == "genshin":
+                state["creator_prompt"] = details.strip()
+            official_sources = []
+            if game == "genshin":
+                from official_genshin import character_sources
+                try:
+                    official_sources = character_sources(topic)
+                except (ValueError, TypeError, KeyError, OSError, requests.RequestException):
+                    st.warning(tr("官方资料暂时无法读取；这次只按可拍素材设计开场。",
+                                  "Official sources are unavailable; using the footage brief only."))
             with st.spinner(tr("正在设计前三秒","Designing the first three seconds")):
-                rows = step(state, "Promo openings", lambda: openings(brief, [r["screen"] for r in rows]))
-            state["promo_candidates"] = dict(brief=brief, rows=rows)
+                rows = step(state, "Promo openings", lambda: openings(
+                    {**brief, "official_sources": official_sources}, [r["screen"] for r in rows]))
+            state["promo_candidates"] = dict(brief=brief, rows=rows, official_sources=official_sources)
+            if persist:
+                persist("hooks")
             st.rerun()
         except (ValueError, TypeError, AttributeError, OSError, KeyError) as exc:
             st.error(str(exc))
+    if rows and saved.get("brief") == brief and saved.get("official_sources"):
+        st.caption(tr("本次核对的官方资料", "Official sources checked"))
+        for source in saved["official_sources"]:
+            st.markdown(f"- [{source['title']}]({source['url']})")
     for i, row in enumerate(rows):
         with st.container(border=True):
             if i == 0:
@@ -91,10 +144,18 @@ def panel(game, topic, state, direction, zh, key):
             if zh:
                 st.caption(row["screen_zh"] + " · " + row["voice_zh"])
             st.write(tr("首镜 · ","First shot · ") + tr(row["shot_zh"],row["shot"]))
+            for url in row.get("source_urls", []):
+                st.link_button(tr("官方依据", "Official source"), url, key=key+f"source-{i}-{url}")
             if st.button(tr("用这个开场写分镜","Use this opening"), key=key+str(i)):
+                if game == "genshin":
+                    state["creator_prompt"] = details.strip()
                 state["chosen_hook"] = dict(pattern_id="creator-promo", topic_type=direction,
                     title=row["screen"], on_screen_text=row["screen"], voiceover=row["voice"],
-                    first_shot=row["shot"], evidence_ids=[], brief=brief, style=row["style"])
+                    first_shot=row["shot"], evidence_ids=[],
+                    brief={**brief, "official_sources": saved.get("official_sources", [])},
+                    style=row["style"])
+                if persist:
+                    persist("writer")
                 st.session_state["workflow_node"] = "writer"
                 st.rerun()
 
@@ -105,13 +166,22 @@ def build(event, preset, brief_override=None):
     creator_brief = dict(preset.get("brief") or {})
     if brief_override is not None:
         creator_brief = dict(game="Genshin Impact", subject=event.get("title_zh") or event.get("title", ""),
-                             footage=brief_override.strip(), solo=True)
+                             footage=brief_override.strip(), solo=bool(re.search(
+                                 r"单角色|只拍一个角色|不要队友|solo|one character|no teammates",
+                                 brief_override, re.I)))
     if creator_brief.get("footage", "").strip():
         creator_brief["angle"] = ""
+    use_selected_hook = bool(preset.get("pattern_id") == "creator-promo" and
+                             (preset.get("brief") or {}).get("footage", "").strip() ==
+                             (brief_override or "").strip())
+    if use_selected_hook:
+        creator_brief["official_sources"] = (preset.get("brief") or {}).get("official_sources", [])
     creator_preset = {**preset, "brief": creator_brief}
     if brief_override is not None:
-        creator_preset.update(pattern_id="creator-promo", title=creator_brief["subject"],
-                              on_screen_text="", voiceover="", first_shot="", style="creator-directed")
+        creator_preset.update(pattern_id="creator-promo")
+        if not use_selected_hook:
+            creator_preset.update(title=creator_brief["subject"], on_screen_text="",
+                                  voiceover="", first_shot="", style="creator-directed")
     feedback = []
     for _ in range(3):
         answer = pipeline.chat(RULES + """
@@ -165,7 +235,7 @@ clips. No new factual claims. Use only footage described or explicitly planned b
             scenes = answer["scenes"]
             if not isinstance(scenes, list) or len(scenes) != 6:
                 raise ValueError("Expected six shots")
-            if brief_override is None:
+            if brief_override is None or use_selected_hook:
                 scenes[0]["narration"] = preset["voiceover"]
                 scenes[0]["subtitle"] = preset["on_screen_text"]
                 scenes[0]["purpose"] = preset["style"]

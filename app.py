@@ -518,10 +518,14 @@ elif node == "hooks":
             import promo_direction
             zh = st.session_state.get("interface-language", "zh") == "zh"
             scope = f"promo-{game}-{sha(topic['title'].encode())[:12]}"
-            direction = "posts"
+            subject_text = f"{topic.get('title', '')} {topic.get('title_zh', '')}".casefold()
+            direction = ("character" if game == "genshin" and
+                         (infer_type(topic) == "character" or "角色" in subject_text or
+                          "character" in subject_text) else "posts")
             st.caption(localized_event_title(topic))
             if direction != "posts":
-                promo_direction.panel(game, topic, state, direction, zh, scope+direction)
+                promo_direction.panel(game, topic, state, direction, zh, scope+direction,
+                                      persist=lambda node: save_project(project_id, game, state, node))
             else:
                 st.caption("热点用于选题，开场展示可实录的玩法。事实性描述仍需来源支持。"
                            if st.session_state.get("interface-language", "zh") == "zh" else
@@ -740,7 +744,7 @@ if node == "writer":
             save_project(project_id, game, state, "writer")
     references = list(state.get("reference_library", {}).values())
     preset = selected_preset(game, references, True, selected=state.get("chosen_hook"))
-    if game == "genshin" and (preset or {}).get("pattern_id") == "character-action-showcase":
+    if game == "genshin" and preset and preset.get("pattern_id") != "creator-promo":
         preset = None
         state.pop("chosen_hook", None)
     # Sessions can retain the older announcement-style built-in hook after a deploy.
