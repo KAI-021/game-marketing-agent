@@ -67,7 +67,7 @@ def panel(game, topic, state, direction, zh, key):
     st.caption(tr("可留空自动推荐。觉得不合适，填写提示词后重新生成。", "Leave blank for automatic ideas. Add a prompt and regenerate to adjust them."))
     brief = dict(game=pipeline.GAMES[game]["name"], subject=topic.get("title_zh") or topic["title"],
                  subject_en=topic.get("title_en") or topic["title"],
-                 angle=topic.get("angle_zh") or topic.get("angle") or "",
+                 angle="" if details.strip() else topic.get("angle_zh") or topic.get("angle") or "",
                  direction=direction, footage=details.strip(), solo=solo)
     if solo:
         st.caption(tr("只拍一个角色，不换队友或解锁新地图。按实录确认动作。","One character, no teammates or new areas. Verify actions in game."))
@@ -100,6 +100,12 @@ def panel(game, topic, state, direction, zh, key):
 
 
 def build(event, preset):
+    # A creator's footage brief supersedes the trend's editorial angle, including
+    # for openings saved before the creator entered or revised that brief.
+    creator_brief = dict(preset.get("brief") or {})
+    if creator_brief.get("footage", "").strip():
+        creator_brief["angle"] = ""
+    creator_preset = {**preset, "brief": creator_brief}
     feedback = []
     for _ in range(3):
         answer = pipeline.chat(RULES + """
@@ -140,7 +146,7 @@ using only pronouns. Do not turn qualifications, corrections, or constraints in 
 spoken copy, captions, or explanations inside the storyboard. End with a game invitation only if
 it fits the creator's requested ending. For solo use one character, no team switches. No reference
 clips. No new factual claims. Use only footage described or explicitly planned by the creator.""",
-                               {"opening": preset, "previous_issues": feedback})
+                               {"opening": creator_preset, "previous_issues": feedback})
         try:
             scenes = answer["scenes"]
             if not isinstance(scenes, list) or len(scenes) != 6:
@@ -154,8 +160,8 @@ clips. No new factual claims. Use only footage described or explicitly planned b
             feedback = video.check_script(scenes) + video.marketing_checks(scenes)
             if feedback:
                 continue
-            effective_preset = {**preset, "first_shot": scenes[0]["visual"]}
-            review = video.script_review(plan, dict(event={"title": event.get("title", ""), "evidence": []},
+            effective_preset = {**creator_preset, "first_shot": scenes[0]["visual"]}
+            review = video.script_review(plan, dict(event={"title": creator_brief.get("subject") or event.get("title", ""), "evidence": []},
                 references=[], hook_template=effective_preset,
                 play_concept="Follow the creator brief only. Do not import the trend's role, build, or pull discussion. Check actions and locations against the creator's permitted footage."))
             notes = [f"Shot {r['scene']}: {r['reason']} {r['fix']}" for r in review["issues"]]
