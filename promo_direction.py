@@ -66,6 +66,7 @@ def panel(game, topic, state, direction, zh, key):
             with st.spinner(tr("正在设计前三秒","Designing the first three seconds")):
                 rows = step(state, "Promo openings", lambda: openings(brief, [r["screen"] for r in rows]))
             state["promo_candidates"] = dict(brief=brief, rows=rows)
+            st.rerun()
         except (ValueError, TypeError, AttributeError, OSError, KeyError) as exc:
             st.error(str(exc))
     for i, row in enumerate(rows):
