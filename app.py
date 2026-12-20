@@ -519,7 +519,7 @@ elif node == "hooks":
         state["hook_topic"] = hook_topic
         with st.container(key="default-hook", border=True):
             st.subheader(t("Opening hook"))
-            import promo_direction
+            import genshin_openings as promo_direction
             zh = st.session_state.get("interface-language", "zh") == "zh"
             scope = f"promo-{game}-{sha(topic['title'].encode())[:12]}"
             direction = "character" if game == "genshin" else "posts"
@@ -745,7 +745,7 @@ if node == "writer":
     references = list(state.get("reference_library", {}).values())
     preset = selected_preset(game, references, True, selected=state.get("chosen_hook"))
     if game == "genshin" and preset:
-        import promo_direction
+        import genshin_openings as promo_direction
         if preset.get("pattern_id") == "creator-promo" and state.get("draft"):
             previous = (state.get("ai_draft") or state["draft"]).get("hook_preset") or {}
             if any(previous.get(k) != preset.get(k) for k in ("voiceover", "on_screen_text", "first_shot")):
@@ -775,7 +775,7 @@ if node == "writer":
         st.caption(t("Opening method · Analyzed references"))
     creative = (preset or {}).get("pattern_id") == "creator-promo"
     if game == "genshin" or creative:
-        import promo_direction
+        import genshin_openings as promo_direction
     creative_text = ""
     if game == "genshin":
         creative_text = st.text_area(
