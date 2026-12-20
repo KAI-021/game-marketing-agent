@@ -197,12 +197,12 @@ class StoryboardRegenerationTests(unittest.TestCase):
                     scene["narration"] = "See the new event activity today. Explore everything it offers now."
                     if scene["seconds"] == 9:
                         scene["narration"] += " Try it in the game."
-                scenes[2]["narration"] = "See the new event activity today. Explore everything it offers now. Try it in the game."
+                scenes[2]["narration"] = "See the new event. Explore the market. Pick a gift. Try it today."
                 return {"scenes": scenes}
             repair_calls.append(context["issues"])
             lines = [{"narration": "This unrelated replacement should be ignored."}
                      for _ in context["scenes"]]
-            lines[2]["narration"] = ("See the new event activity today. Explore everything it offers now. Try it in the game."
+            lines[2]["narration"] = ("See the new event. Explore the market. Pick a gift. Try it today."
                                       if len(repair_calls) == 1 else
                                       "See the new event activity today. Explore everything it offers now.")
             return {"scenes": lines}

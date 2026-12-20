@@ -81,10 +81,10 @@ HOOK_MECHANISMS = {
                      "slots": ["answer", "reason_to_keep_watching"],
                      "applies_when": "The answer is directly supported by a cited source",
                      "visual": "Open on a sourced result, notice, or original text card"},
-    "sides": {"label_zh": "争议站队", "mechanism": "Ask viewers to choose between sourced opposing views",
-              "slots": ["view_a", "view_b"],
-              "applies_when": "At least two independent cited posts express genuinely opposing views",
-              "visual": "Display two attributed opposing quotes"},
+    "sides": {"label_zh": "玩法二选一", "mechanism": "Invite viewers to choose between two filmable options",
+              "slots": ["option_a", "option_b"],
+              "applies_when": "Both options are supported by the sources and available to film",
+              "visual": "Cut between the two in-game choices without showing comments"},
 }
 MECHANISMS_BY_TYPE = {
     "character": ("detail", "contrast", "result_first"),
@@ -206,6 +206,9 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
     patterns = [{"id": ident, **HOOK_MECHANISMS[ident]} for ident in MECHANISMS_BY_TYPE[topic_type]]
     result = chat(
         'Write opening proposals for an English short about the approved game topic. Use only supplied posts for facts. '
+        'The trend selects the subject. Design an original promotional opening around a filmable moment '
+        'that makes the viewer want to play. Use community questions as creative inspiration only. '
+        'Even for a debate, frame a supported in-game choice without displaying or narrating comments. '
         'Stay anchored to the approved topic title and angle. Do not turn an incidental, off-topic comment into the hook '
         '(for example, do not make a character-build discussion into a pronunciation/name-mistake story just because '
         'one sampled comment mentions a name). The hook must represent the selected topic, not an isolated sub-comment. '

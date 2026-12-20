@@ -105,9 +105,8 @@ STORYBOARD_ARCS = {
     "change": ("Open on the visible before-and-after difference; show the documented old behavior briefly; "
                "demonstrate the new behavior in gameplay; show its practical consequence for a player; "
                "invite the viewer to test the change. Do not call a change a buff or nerf without support."),
-    "debate": ("Open with the actual moment being debated; present one attributed position; present the "
-               "opposing attributed position; return to the gameplay or scene that lets viewers judge; "
-               "ask them to take a side without claiming a community consensus."),
+    "debate": ("Open on the playable moment. Show two supported options if available, otherwise "
+               "show one action and its visible result. Invite the viewer to try it without quoting comments."),
     "other": ("Open with one concrete, sourced thing the viewer can see or do; show why it matters in game; "
               "show a distinct action or visual; show its result; invite the viewer to try or investigate it."),
 }
@@ -178,7 +177,7 @@ def script_review(result, context):
         'Identify visual-description voiceover, repeated announcement summaries, and generic player-hype claims. '
         'Require a concrete opening payoff, one idea per shot, and filmable in-game footage or interface directions. '
         'For promotional event and character shorts, keep negative player reactions and quote cards in the analysis, not the video. '
-        'Allow player quotes when the approved topic itself is a community debate. '
+        'Keep player quotes in research notes even for community debate topics. '
         'Use at most one announcement screenshot or text card in a promotional short. '
         'For character-action-showcase only, allow empty citations for planned own-footage shots, '
         'camera direction, creative invitations and actions selected in hook_template.actions. '
@@ -272,7 +271,9 @@ def draft(event, references, assets, *, hook_preset=None):
                 'For a promotional event or character topic, use gameplay and rewards as the visual center. '
                 'Keep negative reactions and player quote cards in the analysis, not the promotional video. '
                 'Use no more than one announcement screenshot or text card in the whole promotional short. '
-                'If the approved topic is a community debate, sourced opposing quotes may be shown instead. '
+                'Trends select the subject only. Even for a debate, dramatize a verified in-game choice '
+                'through original shot composition and pacing, then invite the viewer to try it. '
+                'Respect the creator’s stated roster, unlocked areas and recording limits. '
                 'Do not summarize a handful of posts as "players are excited" or a broad consensus. '
                 'Do not add a chase, reward claim, or gameplay scene unless the sources support it and it can be recorded. '
                 'Distinguish "choose one of two" from "earn both" for rewards. '
@@ -338,8 +339,7 @@ def draft(event, references, assets, *, hook_preset=None):
             except (ValueError, KeyError, TypeError) as exc:
                 audit.append({"stage": "Narration repair", "attempt": attempt,
                               "status": "Invalid", "details": [str(exc)]})
-        if not hook_preset or hook_preset.get("topic_type") != "debate":
-            warnings += marketing_checks(proposed["scenes"])
+        warnings += marketing_checks(proposed["scenes"])
         audit.append({"stage": "Rules", "attempt": attempt,
                       "status": "Revise" if warnings else "Pass", "details": warnings})
         if warnings:
@@ -480,8 +480,7 @@ def review_human_revision(draft, event, edited_scenes):
     )["scenes"]
     warnings = check_script(revised["scenes"])
     preset = draft.get("hook_preset")
-    if not preset or preset.get("topic_type") != "debate":
-        warnings += marketing_checks(revised["scenes"])
+    warnings += marketing_checks(revised["scenes"])
     if warnings:
         raise ValueError("; ".join(warnings))
     review = script_review(revised, {
