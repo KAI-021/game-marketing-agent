@@ -661,8 +661,12 @@ def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
         draw.multiline_text((640 - (right - left) // 2, y), lines, font=font, spacing=6,
                             align="center", fill="white")
     if emphasis and emphasis.strip() and emphasis.strip() != text.strip():
-        emphasis_font = ImageFont.load_default(size=30)
+        emphasis_font = ImageFont.truetype(str(Path(__file__).parent / "static" / "geist.ttf"), 30)
         label = " ".join(emphasis.strip().split())
+        # The generated English card can contain emoji or punctuation absent from
+        # the bundled font. Keep its readable text instead of drawing tofu boxes.
+        label = label.translate(str.maketrans({"—": " - ", "–": " - ", "｜": " | ", "：": ": ", "·": " | "}))
+        label = " ".join(re.sub(r"[^\x20-\x7e]", " ", label).split())
         left2, top2, right2, bottom2 = draw.textbbox((0, 0), label, font=emphasis_font)
         x2 = 640 - (right2 - left2) // 2
         # Keep the emphasis below the attribution strip so it is not clipped.
