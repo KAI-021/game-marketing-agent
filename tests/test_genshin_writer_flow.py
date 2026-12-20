@@ -8,6 +8,29 @@ import project_store
 
 
 class GenshinWriterFlowTests(unittest.TestCase):
+    def test_changed_brief_and_translation_keep_selected_opening(self):
+        import promo_direction as promo
+        hook = dict(pattern_id="creator-promo", voiceover="Where did the light go?",
+                    on_screen_text="Vanishing light", first_shot="Close up on the light.",
+                    brief={"footage": "old"})
+        scenes = [dict(narration="光", subtitle="光", visual="Wide shot.", purpose="Reveal")
+                  for i in range(6)]
+        lines = [dict(narration="The light fades.", subtitle="Fade") for i in range(6)]
+        with patch.object(pipeline, "chat", autospec=True, side_effect=[
+                dict(title="Light", scenes=scenes), dict(lines=lines)]), patch.object(
+                promo.video, "script_review", return_value=dict(decision="pass", issues=[])):
+            result = promo.build({}, hook, "展示光线变化")
+        first = result["scenes"][0]
+        self.assertEqual((first["narration"], first["subtitle"], first["visual"]),
+                         (hook["voiceover"], hook["on_screen_text"], hook["first_shot"]))
+        self.assertEqual(result["scenes"][1]["subtitle"], "Fade")
+
+    def test_player_reaction_filter(self):
+        from promo_direction import reaction_hook
+        self.assertTrue(reaction_hook({"first_shot": "A player's face lights up."}))
+        self.assertTrue(reaction_hook({"voice_zh": "玩家都在讨论"}))
+        self.assertFalse(reaction_hook({"shot": "Show the elemental reaction."}))
+
     def test_creator_prompt_generates_without_fixed_hook(self):
         app = AppTest.from_file("app.py", default_timeout=30)
         app.session_state["interface-language"] = "en"

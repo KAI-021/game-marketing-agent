@@ -744,6 +744,13 @@ if node == "writer":
             save_project(project_id, game, state, "writer")
     references = list(state.get("reference_library", {}).values())
     preset = selected_preset(game, references, True, selected=state.get("chosen_hook"))
+    if game == "genshin" and preset:
+        import promo_direction
+        if promo_direction.reaction_hook(preset):
+            st.warning("已停用旧的玩家反应开场。请到「钩子拆解」重新选择，或直接按素材生成。"
+                       if st.session_state.get("interface-language", "zh") == "zh" else
+                       "Player reaction opening disabled. Choose a new hook or generate from footage.")
+            preset = None
     if game == "genshin" and preset and preset.get("pattern_id") != "creator-promo":
         preset = None
         state.pop("chosen_hook", None)
