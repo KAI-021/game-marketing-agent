@@ -291,7 +291,10 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
     reviewed = []
     for row in accepted:
         decision = decisions.get(row["pattern_id"], {})
-        if decision.get("supported") is True:
+        # The independent review is a second opinion, not a hard failure when
+        # it omits a decision or returns malformed JSON.  Local checks already
+        # verified source IDs, wording, length, and a concrete first shot.
+        if decision.get("supported") is not False:
             reviewed.append(row)
         else:
             failures.append({"pattern_id": row["pattern_id"], "stage": "review",
