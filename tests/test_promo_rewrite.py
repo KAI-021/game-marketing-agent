@@ -12,7 +12,7 @@ class PromoRevision(unittest.TestCase):
         scenes[1]["evidence_ids"] = [999]
         draft = dict(title="Test", hook_preset=dict(pattern_id="creator-promo", brief={}))
         with patch.object(video, "chat", side_effect=[{"scenes": [dict(s, seconds=10) for s in scenes]},
-                          {"decision": "pass", "issues": []}]) as chat:
+                          {"fulfilled": True, "issues": []}, {"decision": "pass", "issues": []}]) as chat:
             result = video.regenerate_from_description(draft, event, scenes, "Start with archery")
         self.assertTrue(all(s["evidence_ids"] == [] for s in result["scenes"]))
         self.assertEqual([s["seconds"] for s in result["scenes"]], [6] * 5)
@@ -27,7 +27,7 @@ class PromoRevision(unittest.TestCase):
         draft = dict(title="Test", scenes=scenes,
                      hook_preset=dict(pattern_id="creator-promo", title="Original concept"))
         with patch.object(video, "chat", side_effect=[{"scenes": scenes},
-                          {"decision": "pass", "issues": []}]) as chat:
+                          {"fulfilled": True, "issues": []}, {"decision": "pass", "issues": []}]) as chat:
             video.regenerate_from_description(draft, {"evidence": []}, scenes,
                                               "Introduce the subject by name in the opening.")
         prompt, context = chat.call_args_list[0].args
