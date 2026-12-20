@@ -901,6 +901,34 @@ if node == "review" or node == "video":
         st.download_button(t("Download storyboard and recording brief"), shot_brief(draft, topic),
                            file_name="storyboard-and-recording-brief.md", mime="text/markdown")
         if node == "review":
+            with st.form(f"review-rewrite-{game}-{state.get('revision', 0)}"):
+                review_feedback = st.text_area("修改意见" if st.session_state.get("interface-language", "zh") == "zh"
+                                               else "Revision feedback",
+                                               placeholder="写下希望修改的旁白、画面或节奏。" if
+                                               st.session_state.get("interface-language", "zh") == "zh" else
+                                               "Describe what to improve in the storyboard.")
+                rewrite_from_review = st.form_submit_button("按意见重新生成分镜" if
+                    st.session_state.get("interface-language", "zh") == "zh" else
+                    "Regenerate storyboard from feedback", type="primary")
+            if rewrite_from_review and review_feedback.strip():
+                try:
+                    with st.spinner("正在修改并质检分镜" if st.session_state.get("interface-language", "zh") == "zh"
+                                    else "Revising and reviewing storyboard"):
+                        revised = step(state, "Human script revision review", lambda:
+                            v.regenerate_from_description(draft, state.get("hook_topic") or topic,
+                                                          draft["scenes"], review_feedback))
+                    state.setdefault("ai_draft", copy.deepcopy(draft))
+                    state["draft"] = revised
+                    state["revision"] = state.get("revision", 0) + 1
+                    for item in ("rough", "before", "preview", "visual_matches"):
+                        state.pop(item, None)
+                    save_project(project_id, game, state, "review")
+                    st.rerun()
+                except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+                    report_error(exc)
+            elif rewrite_from_review:
+                st.warning("请先填写修改意见。" if st.session_state.get("interface-language", "zh") == "zh"
+                           else "Enter revision feedback first.")
             st.info(t("Script checks are complete? Continue to Video Generator for media matching and rendering."))
             if st.button(t("Continue to Video Generator"), type="primary", key=f"go-to-video-{game}"):
                 st.session_state["workflow_node"] = "video"
