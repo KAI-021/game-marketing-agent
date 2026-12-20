@@ -445,7 +445,15 @@ def marketing_checks(scenes):
     for scene in scenes:
         narration = scene["narration"]
         visual = scene["visual"]
-        if re.search(r"\b(?:players?|fans?|reactions?|comments?)\b", narration, re.I):
+        # Do not confuse in-game elemental/reaction language with commentary about
+        # the community.  Only flag explicit audience/community claims here.
+        if re.search(
+            r"\b(?:players?|fans?|the community|comment section|comments?)\s+"
+            r"(?:are|is|say|says|think|thinks|love|loves|want|wants|react|reacts|"
+            r"posted|post|comment|comments)\b|\b(?:player|fan)\s+(?:reaction|feedback)\b",
+            narration,
+            re.I,
+        ):
             issues.append(f"Shot {scene['scene']}: replace commentary about players with a verified in-game action, visual, or reward that the viewer can experience")
         if re.search(r"\b(?:update adds|official (?:notice|announcement)|according to|event starts|goes live|limited-time public map called)\b", narration, re.I):
             issues.append(f"Shot {scene['scene']}: replace announcement language with an invitation to explore the actual feature")
