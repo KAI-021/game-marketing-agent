@@ -55,14 +55,45 @@ class GenshinOpeningsTests(unittest.TestCase):
         app.session_state["current_game"] = "Genshin Impact"
         app.session_state["game-switch"] = "Genshin Impact"
         app.session_state["genshin"] = {
-            "topic": {"title": "Anastasya character discussion", "evidence": []},
+            "topic": {"title": "Anastasya discussion", "title_zh": "安娜丝塔夏角色讨论",
+                      "editorial_lane": "story", "evidence": []},
         }
         app.run()
         self.assertFalse(app.exception)
         self.assertTrue(any("Creative prompt" in item.label for item in app.text_area))
         self.assertFalse(any(button.key == "generate-hooks-genshin" for button in app.button))
-        self.assertTrue(any(button.key.endswith("generate") and button.disabled
+        self.assertTrue(any(button.key.endswith("generate") and not button.disabled
                             for button in app.button))
+
+    def test_story_topic_generates_from_official_source_without_footage(self):
+        app = AppTest.from_file("app.py", default_timeout=30)
+        app.session_state["interface-language"] = "en"
+        app.session_state["workflow_node"] = "hooks"
+        app.session_state["current_game"] = "Genshin Impact"
+        app.session_state["game-switch"] = "Genshin Impact"
+        app.session_state["genshin"] = {
+            "topic": {"title": "Anastasya discussion", "title_zh": "安娜丝塔夏角色讨论",
+                      "editorial_lane": "story", "evidence": []},
+        }
+        proposal = dict(style="Official action", screen="Anastasya draws her bow",
+                        voice="Watch Anastasya take aim.",
+                        shot="Proposed in-game capture: Anastasya draws her bow.",
+                        style_zh="官方动作", screen_zh="安娜丝塔夏拉弓",
+                        voice_zh="看安娜丝塔夏瞄准。", shot_zh="计划录制游戏内拉弓。",
+                        source_urls=["https://www.hoyolab.com/article/1"])
+        source = dict(title="Official skill showcase", url=proposal["source_urls"][0],
+                      excerpt="Anastasya uses a bow in her official skill showcase.")
+        with patch.object(official_genshin, "character_sources", return_value=[source]), \
+             patch.object(promo_direction.pipeline, "chat", side_effect=[
+                 {"hooks": [proposal]}, {"hooks": []},
+                 {"reviews": [{"index": 0, "supported": True, "reason": "Official action"}]},
+             ]):
+            app.run()
+            next(button for button in app.button if button.key.endswith("generate")).click()
+            app.run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("Anastasya draws her bow" in item.value for item in app.subheader))
+        self.assertFalse(any(button.key == "generate-hooks-genshin" for button in app.button))
 
 
 if __name__ == "__main__":

@@ -35,14 +35,16 @@ Return JSON {"hooks":[{"style":"...","screen":"...","voice":"...","shot":"...",
 "style_zh":"...","screen_zh":"...","voice_zh":"...","shot_zh":"...",
 "source_urls":[]}]}.
 Rank the strongest recommendation first. Give three to five distinct openings grounded in the
-specific available footage. Vary the opening action or framing only when the brief supports it;
+specific available footage or cited official material. Vary the opening action or framing only when the brief supports it;
 do not force a challenge, mystery, story premise, or invented character trait for variety.
-Each opening must show a recognizable requested action within three seconds. English screen <=6 words,
+Each opening must show a recognizable requested action, or an action supported by an official source
+when the creator supplied no footage, within three seconds. English screen <=6 words,
 voice <=8 words. They must complement each other. Give a specific 3-second filming plan
 in shot, including first frame and cut. Translate all four fields faithfully to Simplified Chinese.
 For character promos, do not use generic mystery, world-opening, detail-tease, or "she/her" hooks
 unless the supplied character-specific material makes that exact angle meaningful. Name or identify
 the character in the screen or voice, and ground the shot in an available or explicitly planned action.
+When footage is absent, describe the shot as a proposed capture to verify in game, never as footage already owned.
 If screen or voice uses a fact from an official announcement, put its exact URL in source_urls.
 Use only URLs present in brief.official_sources. Footage-only creative lines can use an empty list.
 Do not reuse excluded headlines.""",
@@ -71,10 +73,11 @@ Do not reuse excluded headlines.""",
         raise ValueError("No distinct opening returned. Add a concrete action or footage to the brief.")
     review = pipeline.chat(
         "Independently review these proposed character-promo openings against the creator brief. "
-        "Treat actions explicitly listed in the brief as planned footage, but reject invented "
+        "Treat actions explicitly listed in the brief as planned footage. When footage is absent, "
+        "accept only actions explicitly supported by cited official material as proposed captures. Reject invented "
         "abilities, scenes, costumes, dialogue, songs, effects, character traits, or mechanics. "
         "Reject generic copy that could fit any character, any first shot without a requested "
-        "visible action in the first three seconds, and any opening that contradicts a stated "
+        "or officially supported visible action in the first three seconds, and any opening that contradicts a stated "
         "constraint. Reject factual story, identity, or availability claims without a source_urls "
         "entry whose excerpt actually supports that claim. Return JSON "
         "{\"reviews\":[{\"index\":0,\"supported\":true,\"reason\":\"...\"}]}; "
@@ -98,19 +101,24 @@ def panel(game, topic, state, direction, zh, key, persist=None):
         placeholder=tr("写下想要的风格、画面和限制。","Describe the style, footage and constraints."))
     solo = bool(re.search(r"单角色|只拍一个角色|不要队友|solo|one character|no teammates",
                           details, re.I))
-    st.caption(tr("先写明可拍画面，再生成与角色相关的开场。",
-                  "Describe the footage first, then generate character-specific openings.") if game == "genshin"
+    st.caption(tr("可直接用官方资料推荐开场；写入可拍画面后会优先按你的素材设计。",
+                  "Generate from official material, or describe footage to guide the openings.") if game == "genshin"
                else tr("可留空自动推荐。觉得不合适，填写提示词后重新生成。",
                        "Leave blank for automatic ideas. Add a prompt and regenerate to adjust them."))
-    brief = dict(game=pipeline.GAMES[game]["name"], subject=topic.get("title_zh") or topic["title"],
-                 subject_en=topic.get("title_en") or topic["title"],
-                 angle="" if details.strip() else topic.get("angle_zh") or topic.get("angle") or "",
+    if game == "genshin":
+        from hook_patterns import hook_subject
+        subject_en, subject_zh = hook_subject(game, topic)
+    else:
+        subject_en, subject_zh = topic.get("title_en") or topic["title"], topic.get("title_zh") or topic["title"]
+    brief = dict(game=pipeline.GAMES[game]["name"], subject=subject_zh,
+                 subject_en=subject_en,
+                 angle="" if game == "genshin" or details.strip() else topic.get("angle_zh") or topic.get("angle") or "",
                  direction=direction, footage=details.strip(), solo=solo)
     saved = state.get("promo_candidates") or {}
     rows = saved["rows"] if saved.get("brief") == brief else []
     if st.button(tr("换一组创意" if rows else "生成角色宣传开场" if direction == "character" else "自动推荐宣传开场",
                     "New ideas" if rows else "Recommend character openings" if direction == "character" else "Recommend promo openings"),
-                 type="primary", key=key+"generate", disabled=game == "genshin" and not details.strip()):
+                 type="primary", key=key+"generate"):
         try:
             if game == "genshin":
                 state["creator_prompt"] = details.strip()
