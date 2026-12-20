@@ -201,6 +201,10 @@ specific promise. Before writing, identify the concrete visual moments the creat
 in opening.brief.footage and opening.shot. Give every requested moment a clear, identifiable shot;
 When opening voiceover and on_screen_text are empty, create the opening yourself from the creator's
 footage brief. Do not fall back to any prewritten scene sequence or location.
+Hard language rule: narration and subtitle in every scene must be natural English only, even when
+the creator brief is Chinese. Never put Chinese, bilingual text, translation labels, or Chinese
+punctuation into narration or subtitle. Before returning JSON, scan every narration and subtitle
+for non-English characters and rewrite them.
 Treat words such as "first", "opening", and "early" in the creator brief as timing requirements.
 If the creator asks for a moment early, place it in shot one unless the brief specifies otherwise.
 do not replace one with a poetic line, a generic portrait, a repeated lake image, or an invented
