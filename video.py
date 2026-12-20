@@ -318,8 +318,13 @@ def draft(event, references, assets, *, hook_preset=None):
         audit.append({"stage": "Writer", "attempt": attempt, "status": "Drafted", "details": []})
 
         warnings = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
-        if any("too fast to narrate" in issue or "spoken sentences" in issue
-               or "narration words" in issue for issue in warnings):
+        # Auto-repair every generated-draft warning that can be fixed in the
+        # narration. This includes player-reaction commentary, which used to
+        # pass the writer and only block the user at the final review screen.
+        if warnings and any(
+                "too fast to narrate" in issue or "spoken sentences" in issue
+                or "narration words" in issue or "replace commentary about players" in issue
+                for issue in warnings):
             try:
                 proposed = repair_narration_pacing(proposed, event, warnings, hook_preset)
                 proposed["scenes"] = fit_narration_durations(proposed["scenes"], 1.25)
@@ -412,6 +417,8 @@ def repair_narration_pacing(proposed, event, issues, hook_preset=None):
         "A 7-second shot needs two sentences; a 9-second shot needs three. "
         "For shots of six seconds or more, use at least round(seconds * 1.4) spoken words. "
         "Use only claims supported by the supplied evidence and avoid repeating the same idea. "
+        "Replace narration about players, fans, reactions, or comments with a sourced in-game action, "
+        "visible feature, reward, or viewer action that can actually be recorded. "
         "Keep a human-selected opening line as the first sentence of shot one. "
         "Return JSON with scenes as a list of objects containing only narration, in the original order.",
         {"scenes": original, "evidence": event["evidence"], "issues": issues,
