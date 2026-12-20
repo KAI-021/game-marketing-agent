@@ -250,9 +250,10 @@ clips. No new factual claims. Use only footage described or explicitly planned b
             # The selected opening hook owns shot 1.  The creator brief may
             # refine the following footage, but must never silently replace
             # the hook the user chose in Hook Analyst.
-            scenes[0]["narration"] = preset["voiceover"]
-            scenes[0]["subtitle"] = preset["on_screen_text"]
-            scenes[0]["purpose"] = preset["style"]
+            if preset.get("voiceover") and preset.get("on_screen_text"):
+                scenes[0]["narration"] = preset["voiceover"]
+                scenes[0]["subtitle"] = preset["on_screen_text"]
+                scenes[0]["purpose"] = preset.get("style", scenes[0].get("purpose", "Opening hook"))
             for i, scene in enumerate(scenes):
                 hook_seconds = max(3, min(8, round(len(str(preset.get("voiceover", "")).split()) / 2.5)))
                 scene.update(seconds=hook_seconds if i == 0 else 6, evidence_ids=[], structure_ids=[], card_title="")
