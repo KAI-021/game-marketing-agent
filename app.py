@@ -733,6 +733,15 @@ if node == "writer":
         st.caption(t("Opening template · {title}", title=t(preset["title"])))
     elif references:
         st.caption(t("Opening method · Analyzed references"))
+    solo = game == "genshin" and (preset or {}).get("pattern_id") == "character-action-showcase"
+    if solo:
+        import solo_promo
+        zh = st.session_state.get("interface-language", "zh") == "zh"
+        st.info("单角色宣传片 · 33 秒实录模板。只用已开放的岸边，动作需对照实录确认。此模板不套用参考视频。" if zh else
+                "Solo promo · 33s shoreline template. Verify actions against your footage. Reference videos are not used.")
+        labels = dict(lake="过湖面", bow="射箭", form="变身") if zh else dict(lake="Cross the lake", bow="Archery", form="Transform")
+        actions = st.multiselect("计划实录的动作（可取消）" if zh else "Planned actions", list(labels),
+                                 default=list(labels), format_func=labels.get, key=f"solo-{game}-{topic['title']}")
     if not preset:
         st.info(t("Select an evidence-based opening in Hook Analyst first."))
     if st.button(t("Generate storyboard and run checks"), type="primary", icon=":material/auto_awesome:", key=f"draft-{game}", disabled=not preset):
@@ -740,7 +749,8 @@ if node == "writer":
         try:
             with st.spinner(t("Generating the English storyboard")):
                 draft = step(state, "Writer and script review agents",
-                             lambda: v.draft(state.get("hook_topic") or topic, references, [], hook_preset=preset))
+                             lambda: solo_promo.build(topic, preset, actions) if solo else
+                             v.draft(state.get("hook_topic") or topic, references, [], hook_preset=preset))
             state.update(draft=draft, revision=state.get("revision", 0) + 1, voices={})
             state["draft_is_previous"] = False
             state["ai_draft"] = copy.deepcopy(draft)

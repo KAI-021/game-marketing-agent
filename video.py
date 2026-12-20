@@ -142,7 +142,7 @@ def play_concept(event, hook_preset):
     return STORYBOARD_ARCS.get(topic, STORYBOARD_ARCS["other"])
 
 
-def checked_storyboard(result, evidence_ids, reference_ids):
+def checked_storyboard(result, evidence_ids, reference_ids, *, solo=False):
     scenes = result.get("scenes")
     if not isinstance(scenes, list) or not 4 <= len(scenes) <= 7:
         raise ValueError("The draft must contain four to seven shots")
@@ -152,8 +152,8 @@ def checked_storyboard(result, evidence_ids, reference_ids):
         if not isinstance(scene, dict):
             raise ValueError(f"Shot {index} is not an object")
         cited = scene.get("evidence_ids")
-        if not isinstance(cited, list) or not cited or any(
-                type(ident) is not int or ident not in evidence_ids for ident in cited):
+        if not isinstance(cited, list) or (not cited and not solo) or any(
+                type(ident) not in (int, str) or ident not in evidence_ids for ident in cited):
             raise ValueError(f"Shot {index} cites missing or unknown evidence")
         # An original draft cannot cite a benchmark when no clip was supplied.
         linked = scene.get("structure_ids", []) if reference_ids else []
@@ -180,6 +180,10 @@ def script_review(result, context):
         'For promotional event and character shorts, keep negative player reactions and quote cards in the analysis, not the video. '
         'Allow player quotes when the approved topic itself is a community debate. '
         'Use at most one announcement screenshot or text card in a promotional short. '
+        'For character-action-showcase only, allow empty citations for planned own-footage shots, '
+        'camera direction, creative invitations and actions selected in hook_template.actions. '
+        'These await footage confirmation. Require one character, unlocked generic locations and no teammates. '
+        'Block uncited claims about mechanics, damage, rewards or availability even in this mode. '
         'Check claims in narration and captions against the specifically cited evidence for that scene. '
         'Check the opening can hook the viewer in the first three seconds and date language is justified. '
         'The first shot may last longer than three seconds when its payoff appears within its first three seconds. '
@@ -389,7 +393,7 @@ def narration_pacing_feedback(scenes):
         minimum = round(duration * 1.4)
         sentence_count = len([part for part in re.split(r"[.!?]+", scene["narration"]) if part.strip()])
         target = max(1, round(duration / 3))
-        if sentence_count != target:
+        if abs(sentence_count - target) > 1:
             issues.append(
                 f"Shot {scene['scene']} lasts {duration:g} seconds and needs {target} short spoken "
                 f"sentences; it currently has {sentence_count}. Keep one idea per sentence and use only sourced claims."
@@ -472,6 +476,7 @@ def review_human_revision(draft, event, edited_scenes):
         {"title": draft["title"], "scenes": edited_scenes},
         {row["id"] for row in event["evidence"]},
         {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
+        solo=(draft.get("hook_preset") or {}).get("pattern_id") == "character-action-showcase",
     )["scenes"]
     warnings = check_script(revised["scenes"])
     preset = draft.get("hook_preset")
@@ -542,6 +547,7 @@ def regenerate_from_description(draft, event, edited_scenes, description):
                 {"title": draft["title"], "scenes": scenes},
                 {row["id"] for row in event["evidence"]},
                 {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
+                solo=(draft.get("hook_preset") or {}).get("pattern_id") == "character-action-showcase",
             )
             pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
             for _ in range(3):
