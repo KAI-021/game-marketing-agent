@@ -570,7 +570,7 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             if promo:
                 for scene, duration in zip(scenes, durations):
                     scene.update(seconds=duration, evidence_ids=[], structure_ids=[])
-                from promo_direction import brief_violations
+                from promo_constraints import brief_violations
                 violations = brief_violations(scenes, {"footage": " ".join(
                     ((hook.get("brief") or {}).get("footage") or "", description))})
                 if violations:
