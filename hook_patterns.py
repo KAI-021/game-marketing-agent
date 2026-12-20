@@ -244,7 +244,10 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
             continue
         ids = row.get("evidence_ids")
         fields = (row.get("on_screen_text"), row.get("voiceover"), row.get("first_shot"))
-        if not isinstance(ids, list) or not ids or any(type(ident) is not int or ident not in allowed for ident in ids):
+        # Source IDs may be numeric or UUID/string IDs depending on the
+        # collector.  Validate membership in the cited evidence, not Python's
+        # incidental ID type.
+        if not isinstance(ids, list) or not ids or any(ident not in allowed for ident in ids):
             failures.append({"pattern_id": ident, "stage": "format", "reason": "缺少有效的原帖引用。"})
             continue
         if any(not isinstance(value, str) or not value.strip() for value in fields):
