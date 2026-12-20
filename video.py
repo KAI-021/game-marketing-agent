@@ -510,8 +510,6 @@ def regenerate_from_description(draft, event, edited_scenes, description):
     if promo:
         draft = copy.deepcopy(draft)
         hook = draft["hook_preset"]
-        if description.strip():
-            hook["editor_plan"] = description.strip()
     if not description.strip():
         description = "Adapt narration and visual directions to the edited shot durations."
     edited_scenes = copy.deepcopy(edited_scenes)
@@ -527,14 +525,18 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             "You are revising an English game marketing storyboard from the editor's description. "
             "Keep exactly the supplied shot count and the supplied seconds for each shot, including shot one; "
             "the opening may be five seconds while its hook still works in the first three. "
-            "Rewrite narration, subtitle, visual direction, and purpose to fit the description and duration. "
+            "Use the existing storyboard as the base. Make the smallest changes needed to address "
+            "editor_description and any explicitly changed durations. Keep the original creative concept, "
+            "shot order, action sequence, and closing intent unless the editor explicitly asks to change them. "
+            "Keep unaffected narration, subtitles, visuals, and purpose close to their originals. "
             "Treat editor_description as feedback about the existing script, not footage, dialogue, "
             "a caption, or an end card. Apply its meaning to the appropriate shots. Never copy the "
             "feedback itself into any scene field. "
             "Use roughly one short spoken sentence per three seconds: 3s = one, 5–7s = two, 8–10s = three, 20–25s = seven to eight. "
             "For longer shots, use the nearest number of three-second beats. Do not pad with repeated wording. "
-            + ("Use only planned creator footage. Follow editor_description in order, even when it changes "
-               "shot one. The latest plan overrides earlier action lists. No unlisted characters or locations. "
+            + ("Use only planned creator footage. Treat editor_description as a local revision request, "
+               "not a replacement creative brief, unless it explicitly requests a new concept. "
+               "No unlisted characters or locations. "
                "Use cinematic copy, not a play-by-play. Show requested visuals as filming directions only. "
                "No factual claims about mechanics, damage, rewards or availability. Do not cite posts. "
                "Return JSON with scenes containing seconds, narration, subtitle, visual, purpose and card_title. "
