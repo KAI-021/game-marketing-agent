@@ -95,8 +95,12 @@ heading = next(name for key, name in AGENTS if key == node)
 with st.container(key="agent-heading"):
     st.header(t(heading), anchor=False)
 def report_error(exc):
-    st.error(t(str(exc)) if isinstance(exc, ValueError) else t("Unexpected processing error ({error})",
-                                                             error=type(exc).__name__))
+    if isinstance(exc, ValueError):
+        # Keep the actionable generator/quality-check reason visible.  Hiding it
+        # behind a generic error made the retained previous draft look current.
+        st.error(t(str(exc)))
+    else:
+        st.error(t("Unexpected processing error ({error})", error=type(exc).__name__))
 
 
 def sha(data):
