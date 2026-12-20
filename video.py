@@ -525,9 +525,10 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             "You are revising an English game marketing storyboard from the editor's description. "
             "Keep exactly the supplied shot count and the supplied seconds for each shot, including shot one; "
             "the opening may be five seconds while its hook still works in the first three. "
-            "Use the existing storyboard as the base. Make the smallest changes needed to address "
-            "editor_description and any explicitly changed durations. Keep the original creative concept, "
-            "shot order, action sequence, and closing intent unless the editor explicitly asks to change them. "
+            "Use the existing storyboard as the base. Fully address editor_description, even when this "
+            "requires replacing multiple shots. Treat negative requests as hard exclusions across every shot. "
+            "Keep the original creative concept, shot order, action sequence, and closing intent only where "
+            "they remain compatible with the editor's request. "
             "Keep unaffected narration, subtitles, visuals, and purpose close to their originals. "
             "Treat editor_description as feedback about the existing script, not footage, dialogue, "
             "a caption, or an end card. Apply its meaning to the appropriate shots. Never copy the "
@@ -569,6 +570,11 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             if promo:
                 for scene, duration in zip(scenes, durations):
                     scene.update(seconds=duration, evidence_ids=[], structure_ids=[])
+                from promo_direction import brief_violations
+                violations = brief_violations(scenes, {"footage": " ".join(
+                    ((hook.get("brief") or {}).get("footage") or "", description))})
+                if violations:
+                    raise ValueError("; ".join(violations))
             if len(scenes) != len(edited_scenes) or any(
                     float(scene["seconds"]) != expected for scene, expected in zip(scenes, durations)):
                 raise ValueError("Keep every shot's requested duration exactly.")

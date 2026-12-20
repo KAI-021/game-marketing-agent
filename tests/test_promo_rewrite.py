@@ -31,7 +31,7 @@ class PromoRevision(unittest.TestCase):
             video.regenerate_from_description(draft, {"evidence": []}, scenes,
                                               "Introduce the subject by name in the opening.")
         prompt, context = chat.call_args_list[0].args
-        self.assertIn("smallest changes", prompt)
+        self.assertIn("Fully address editor_description", prompt)
         self.assertIn("Keep the original creative concept", prompt)
         self.assertEqual(context["editor_description"],
                          "Introduce the subject by name in the opening.")
