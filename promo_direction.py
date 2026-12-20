@@ -11,6 +11,9 @@ The trend selects the subject only. When footage is supplied, use only that foot
 When it is absent, recommend a creative direction and a filmable shot without asserting it exists.
 For a character promo, anchor each idea in the named character and the supplied angle or footage.
 Make the first three seconds reveal a recognizable action, appearance, or identity cue from those inputs.
+The creative prompt and permitted footage override a proposed filming location or camera setup.
+If the creator specifies in-game footage, every opening shot must be explicitly in-game; do not
+suggest live-action actors, real locations, or footage that would need to be fabricated.
 The hook must make sense for this subject in particular; reject lines that work unchanged for any character.
 If the inputs lack such details, do not invent them. Ask for a concrete character detail or footage instead.
 No comments, news, voice actor discussion, unlisted locations, characters, enemies or assets.
@@ -101,28 +104,63 @@ def build(event, preset):
     for _ in range(3):
         answer = pipeline.chat(RULES + """
 Return JSON {"title":"...","scenes":[{"narration":"...","subtitle":"...","visual":"...","purpose":"..."}]}.
-Exactly six shots. First shot is locked to the supplied hook (3 seconds). Each remaining shot
+Exactly six shots. First shot uses the supplied hook's creative idea (3 seconds), but adapt any
+incompatible filming direction to the creator's permitted footage. Each remaining shot
 is 6 seconds, 8-14 English words of voice, short English subtitle. Build on the opening's
-specific promise. Use only footage described by the creator. Vary framing and rhythm. End with a game invitation.
-For solo use one character, no team switches. No reference clips. No new factual claims.""",
+specific promise. Before writing, identify the concrete visual moments the creator asks to show
+in opening.brief.footage and opening.shot. Give every requested moment a clear, identifiable shot;
+do not replace one with a poetic line, a generic portrait, a repeated lake image, or an invented
+transition. If the creator gives no sequence, choose the most compelling order yourself, placing
+a recognizable character-specific reveal or action in the first three seconds and building to the
+strongest available payoff. If the creator gives a sequence, respect it unless the chosen opening
+requires a different first shot. The hook's camera plan is a creative suggestion, not proof that
+the footage exists; make later shots feasible with the described or planned recording.
+For each scene, make visual name the actual visible action and its beginning or result so an editor
+can tell what footage is needed. Use the remaining shots for distinct supporting beats or a concise
+close, not filler. If fewer moments than shots are supplied, split a real action into consecutive
+setup and payoff shots, or hold on a simple verified closing frame. Do not add a recap montage.
+Every shot before the final close must advance a requested visual moment. In particular, reserve
+separate shots for the anticipation and payoff of an action when that is more compelling than an
+unrelated beauty shot. A shot whose only content is atmosphere, walking again, or a character pose
+is filler when a requested action can instead be developed further. The closing frame may be a
+plain hold on existing footage, with no new action or visual feature assumed.
+Do not infer a specific costume, silhouette, prop, particle effect, camera movement, animation,
+or setting from a broad action label. For example, a named burst supports showing its recorded
+animation, but does not establish a crown or any particular visual effect. Describe unknown
+details as footage to select from the recording, without inventing how they look.
+Before returning JSON, check the scenes against the creator's list of requested moments. Confirm
+each is visible in a specific shot, no unrequested visual detail has been assumed, no shot merely
+repeats a previous one, and the final frame contains only footage the brief actually establishes.
+Rewrite any scene that fails this check. A phrase such as "from recorded footage" does not make
+an invented detail valid; remove the detail itself.
+Keep the character recognizable, vary framing and rhythm, and let the images
+carry the beauty; narration should be concise, natural promotion rather than abstract poetry,
+play-by-play, production notes, or unsupported claims. Identify the character early instead of
+using only pronouns. Do not turn qualifications, corrections, or constraints in the brief into
+spoken copy, captions, or explanations inside the storyboard. End with a game invitation only if
+it fits the creator's requested ending. For solo use one character, no team switches. No reference
+clips. No new factual claims. Use only footage described or explicitly planned by the creator.""",
                                {"opening": preset, "previous_issues": feedback})
         try:
             scenes = answer["scenes"]
             if not isinstance(scenes, list) or len(scenes) != 6:
                 raise ValueError("Expected six shots")
-            scenes[0] = dict(narration=preset["voiceover"], subtitle=preset["on_screen_text"],
-                             visual=preset["first_shot"], purpose=preset["style"])
+            scenes[0]["narration"] = preset["voiceover"]
+            scenes[0]["subtitle"] = preset["on_screen_text"]
+            scenes[0]["purpose"] = preset["style"]
             for i, scene in enumerate(scenes):
                 scene.update(seconds=6 if i else 3, evidence_ids=[], structure_ids=[], card_title="")
             plan = video.checked_storyboard(dict(title=answer["title"], scenes=scenes), set(), set(), solo=True)
             feedback = video.check_script(scenes) + video.marketing_checks(scenes)
             if feedback:
                 continue
-            review = video.script_review(plan, dict(event=event, references=[], hook_template=preset,
-                play_concept="Follow the creator brief only. Check actions and locations against it."))
+            effective_preset = {**preset, "first_shot": scenes[0]["visual"]}
+            review = video.script_review(plan, dict(event={"title": event.get("title", ""), "evidence": []},
+                references=[], hook_template=effective_preset,
+                play_concept="Follow the creator brief only. Do not import the trend's role, build, or pull discussion. Check actions and locations against the creator's permitted footage."))
             notes = [f"Shot {r['scene']}: {r['reason']} {r['fix']}" for r in review["issues"]]
             if review["decision"] == "pass":
-                return dict(plan, hook_preset=preset, breakdown=[], review=review, review_notes=notes,
+                return dict(plan, hook_preset=effective_preset, breakdown=[], review=review, review_notes=notes,
                             warnings=[], blocked=False, agent_audit=[dict(stage="Promo review", attempt=_+1,
                             status="Pass", details=notes)])
             feedback = notes
