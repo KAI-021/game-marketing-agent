@@ -4,7 +4,6 @@ import re
 
 from pipeline import GAMES, chat
 
-PROMO_CHOICES = True
 
 PATTERNS = {
     "character": [],

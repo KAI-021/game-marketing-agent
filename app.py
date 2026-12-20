@@ -21,8 +21,7 @@ from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
 import hook_patterns
-if not getattr(hook_patterns, "PROMO_CHOICES", False):
-    importlib.reload(hook_patterns)
+importlib.reload(hook_patterns)
 from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, default_hooks,
                            generate_hooks, hook_event_with_official_sources, infer_type, revise_hook,
                            selected_preset, topic_type_eligible)
@@ -515,7 +514,9 @@ elif node == "hooks":
         state["hook_topic"] = hook_topic
         with st.container(key="default-hook", border=True):
             st.subheader(t("Opening hook"))
-            st.caption(t("Openings are tailored to the selected topic and checked against its cited posts and official notices."))
+            st.caption("热点用于选题，开场展示可实录的玩法。事实性描述仍需来源支持。"
+                       if st.session_state.get("interface-language", "zh") == "zh" else
+                       "Trends guide topic selection. Open with filmable gameplay and support factual claims with sources.")
             kind = st.selectbox(t("Topic type"), list(TYPE_LABELS),
                                 index=list(TYPE_LABELS).index(infer_type(topic)),
                                 format_func=lambda item: t(TYPE_LABELS[item]), key=f"hook-type-{game}")
