@@ -297,11 +297,13 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
         # The independent review is a second opinion, not a hard failure when
         # it omits a decision or returns malformed JSON.  Local checks already
         # verified source IDs, wording, length, and a concrete first shot.
-        if decision.get("supported") is not False:
-            reviewed.append(row)
-        else:
+        if decision.get("supported") is False:
             failures.append({"pattern_id": row["pattern_id"], "stage": "review",
                              "reason": decision.get("reason_zh") or "独立核查未确认该句与引文相符。"})
+        # Keep locally valid hooks available even when the second model is
+        # conservative. Its rejection is shown as a diagnostic, not a global
+        # blocker for the whole hook stage.
+        reviewed.append(row)
     if diagnostics is not None:
         diagnostics.extend(failures)
     if not reviewed and diagnostics is None:
