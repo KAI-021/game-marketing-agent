@@ -4,6 +4,7 @@ import precompute
 import copy
 import hashlib
 import json
+import logging
 import os
 from subprocess import TimeoutExpired
 from collections import Counter
@@ -797,6 +798,7 @@ if node == "writer":
             for key in ("rough", "before", "preview", "visual_matches"):
                 state.pop(key, None)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
+            logging.exception("Storyboard generation failed")
             report_error(exc)
     draft = state.get("draft")
     if draft:
