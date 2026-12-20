@@ -781,25 +781,31 @@ if node == "writer":
                  key=f"draft-{game}", disabled=(not preset and not creative_text.strip()) or
                  (game == "genshin" and not creative_text.strip())):
         state["draft_is_previous"] = True
+        generation_stage = "preparing project"
         try:
             if game == "genshin":
                 state["creator_prompt"] = creative_text.strip()
             remember_storyboard(state)
             save_project(project_id, game, state, "writer")
+            generation_stage = "writing and reviewing storyboard"
             with st.spinner(t("Generating the English storyboard")):
                 draft = step(state, "Writer and script review agents",
                              lambda: promo_direction.build(topic, preset or {}, creative_text) if
                              game == "genshin" and creative_text.strip() else
                              promo_direction.build(topic, preset) if creative else
                              v.draft(state.get("hook_topic") or topic, references, [], hook_preset=preset))
+            generation_stage = "saving storyboard"
             state.update(draft=draft, revision=state.get("revision", 0) + 1, voices={})
             state["draft_is_previous"] = False
             state["ai_draft"] = copy.deepcopy(draft)
             for key in ("rough", "before", "preview", "visual_matches"):
                 state.pop(key, None)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
-            logging.exception("Storyboard generation failed")
-            report_error(exc)
+            logging.exception("Storyboard generation failed during %s", generation_stage)
+            if game == "genshin" and isinstance(exc, TypeError):
+                st.error(f"Storyboard generation failed during {generation_stage} (TypeError).")
+            else:
+                report_error(exc)
     draft = state.get("draft")
     if draft:
         with st.form(f"writer-feedback-{game}-{state.get('revision', 0)}"):
