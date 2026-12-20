@@ -53,10 +53,9 @@ def panel(game, topic, state, direction, zh, key):
     choices = {"lake": ("过湖面","Cross the lake"), "bow": ("射箭","Shoot an arrow"),
                "form": ("变身","Transform"), "run": ("跑动","Run"), "idle": ("待机","Idle pose")}
     selected = st.multiselect(tr("能拍到的动作","Available actions"), list(choices),
-        default=["lake","bow","form"], format_func=lambda k: tr(*choices[k]), key=key+"actions") if solo else []
-    details = st.text_area(tr("可拍画面和限制","Available shots and constraints"),
-        value=tr("仅当前角色，已解锁的湖边。","Only this character at an accessible lakeshore.") if solo else "",
-        key=key+"brief", placeholder=tr("例如，广场滑冰、摊位挑礼物。","For example, skating and choosing a gift."))
+        default=[], format_func=lambda k: tr(*choices[k]), key=key+"actions") if solo else []
+    details = st.text_area(tr("创意提示词和可拍素材","Creative prompt and available footage"),
+        value="", key=key+"brief", placeholder=tr("写下想要的风格、画面和限制。","Describe the style, footage and constraints."))
     brief = dict(game=pipeline.GAMES[game]["name"], subject=topic.get("title_zh") or topic["title"],
                  direction=direction, actions=[choices[k][1] for k in selected], footage=details.strip(), solo=solo)
     if solo:
