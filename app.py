@@ -768,6 +768,8 @@ if node == "writer":
     if st.button(t("Generate storyboard and run checks"), type="primary", icon=":material/auto_awesome:", key=f"draft-{game}", disabled=not preset):
         state["draft_is_previous"] = True
         try:
+            remember_storyboard(state)
+            save_project(project_id, game, state, "writer")
             with st.spinner(t("Generating the English storyboard")):
                 draft = step(state, "Writer and script review agents",
                              lambda: promo_direction.build(topic, preset) if creative else
@@ -798,6 +800,8 @@ if node == "writer":
                            else "Enter revision feedback first.")
             else:
                 try:
+                    remember_storyboard(state)
+                    save_project(project_id, game, state, "writer")
                     with st.spinner("正在按意见修改分镜" if st.session_state.get("interface-language", "zh") == "zh"
                                     else "Revising the storyboard"):
                         revised = step(state, "Human script revision review", lambda:
@@ -873,6 +877,8 @@ if node == "writer":
                 regenerate_revision = st.form_submit_button(t("Regenerate from my description"), type="primary")
             if save_revision or regenerate_revision:
                 try:
+                    remember_storyboard(state)
+                    save_project(project_id, game, state, "writer")
                     updated = [{**scene, **row} for scene, row in zip(copy.deepcopy(draft["scenes"]), edited_rows)]
                     duration_changed = any(float(old["seconds"]) != float(new["seconds"])
                                            for old, new in zip(draft["scenes"], updated))
@@ -942,6 +948,8 @@ if node == "review" or node == "video":
                     "Regenerate storyboard from feedback", type="primary")
             if rewrite_from_review and review_feedback.strip():
                 try:
+                    remember_storyboard(state)
+                    save_project(project_id, game, state, "review")
                     with st.spinner("正在修改并质检分镜" if st.session_state.get("interface-language", "zh") == "zh"
                                     else "Revising and reviewing storyboard"):
                         revised = step(state, "Human script revision review", lambda:

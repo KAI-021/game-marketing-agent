@@ -602,7 +602,7 @@ def regenerate_from_description(draft, event, edited_scenes, description):
                     "addressed in only one shot when other relevant shots remain unchanged. "
                     "Return JSON {\"fulfilled\":true|false,\"issues\":[\"specific shot and needed change\"]}.",
                     {"editor_request": description.strip(), "scenes": proposed["scenes"]})
-                if compliance.get("fulfilled") is False:
+                if compliance.get("fulfilled") is not True:
                     raise ValueError("Editor request not fulfilled: " + "; ".join(compliance.get("issues") or []))
             if promo:
                 first = proposed["scenes"][0]
