@@ -923,6 +923,10 @@ if node == "writer":
                     t("Describe how to regenerate this storyboard"),
                     placeholder=t("Example: Make shot one 5 seconds. Give each 9-second shot three short spoken sentences."))
                 st.caption(t("After changing seconds, save to rewrite narration and visuals for the new timing."))
+                if game == "genshin":
+                    st.caption("按约每 3 秒一句调整旁白和画面。6 秒 2 句，9 秒 3 句。"
+                               if st.session_state.get("interface-language", "zh") == "zh"
+                               else "About one sentence per 3 seconds, with matching visual beats.")
                 save_revision = st.form_submit_button(t("Save edits and adapt narration"))
                 regenerate_revision = st.form_submit_button(t("Regenerate from my description"), type="primary")
             if save_revision or regenerate_revision:
@@ -932,7 +936,14 @@ if node == "writer":
                     updated = [{**scene, **row} for scene, row in zip(copy.deepcopy(draft["scenes"]), edited_rows)]
                     duration_changed = any(float(old["seconds"]) != float(new["seconds"])
                                            for old, new in zip(draft["scenes"], updated))
-                    if regenerate_revision or duration_changed:
+                    import promo_timing
+                    timed_promo = (game == "genshin" and (draft.get("hook_preset") or {}).get("pattern_id")
+                                   in ("creator-promo", "character-action-showcase"))
+                    if (timed_promo and not regenerate_revision and not revision_description.strip()
+                            and (duration_changed or promo_timing.needs_timing(updated))):
+                        execute_revision = lambda: promo_timing.adapt(
+                            draft, state.get("hook_topic") or topic, updated)
+                    elif regenerate_revision or duration_changed or (timed_promo and revision_description.strip()):
                         execute_revision = lambda: v.regenerate_from_description(
                             draft, state.get("hook_topic") or topic, updated, revision_description)
                     else:
@@ -945,6 +956,7 @@ if node == "writer":
                     state["revision"] = state.get("revision", 0) + 1
                     for key in ("rough", "before", "preview", "visual_matches"):
                         state.pop(key, None)
+                    save_project(project_id, game, state, "review")
                     st.session_state["workflow_node"] = "review"
                     st.rerun()
                 except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:

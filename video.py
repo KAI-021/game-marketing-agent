@@ -390,7 +390,7 @@ def check_script(scenes):
     return issues
 
 
-def narration_pacing_feedback(scenes):
+def narration_pacing_feedback(scenes, *, strict=False):
     """Ask the writer for one short sentence per roughly three seconds."""
     issues = []
     for scene in scenes:
@@ -399,7 +399,7 @@ def narration_pacing_feedback(scenes):
         minimum = round(duration * 1.4)
         sentence_count = len([part for part in re.split(r"[.!?]+", scene["narration"]) if part.strip()])
         target = max(1, round(duration / 3))
-        if abs(sentence_count - target) > 1:
+        if abs(sentence_count - target) > (0 if strict else 1):
             issues.append(
                 f"Shot {scene['scene']} lasts {duration:g} seconds and needs {target} short spoken "
                 f"sentences; it currently has {sentence_count}. Keep one idea per sentence and use only sourced claims."
@@ -585,7 +585,7 @@ def regenerate_from_description(draft, event, edited_scenes, description):
                 solo=(draft.get("hook_preset") or {}).get("pattern_id") in ("character-action-showcase", "creator-promo"),
             )
             def pacing_checks(rows):
-                return check_script(rows) + ([] if promo else narration_pacing_feedback(rows))
+                return check_script(rows) + narration_pacing_feedback(rows, strict=promo)
             pacing = pacing_checks(proposed["scenes"])
             for _ in range(3):
                 narration_issues = [issue for issue in pacing if any(
