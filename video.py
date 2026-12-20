@@ -558,8 +558,8 @@ def regenerate_from_description(draft, event, edited_scenes, description):
         try:
             scenes = response["scenes"]
             if promo:
-                for scene in scenes:
-                    scene.update(evidence_ids=[], structure_ids=[])
+                for scene, duration in zip(scenes, durations):
+                    scene.update(seconds=duration, evidence_ids=[], structure_ids=[])
             if len(scenes) != len(edited_scenes) or any(
                     float(scene["seconds"]) != expected for scene, expected in zip(scenes, durations)):
                 raise ValueError("Keep every shot's requested duration exactly.")
