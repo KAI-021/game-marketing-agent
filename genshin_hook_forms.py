@@ -76,7 +76,7 @@ or descriptions in the voiceover. Avoid generic showcase labels. Keep production
 
 
 HOOK_FORMS = {
-    "mystery": ("悬念提问", "Mystery", "Ask what, why or how about a visible detail. Voice gives a clue, withholding the answer."),
+    "mystery": ("悬念提问", "Mystery", "Ask what, why or how about a visible detail. Voice asks the same question conversationally in different words, ending in ?."),
     "contrast": ("反差幽默", "Playful contrast", "Ask a playful rhetorical question about an expectation the shot overturns. Voice delivers the twist."),
     "detail": ("细节揭秘", "Spot the detail", "Start screen with Watch, Look, Notice, Follow, or Spot. Voice directs attention to a specific small change."),
     "impact": ("视觉冲击", "Visual surprise", "Use a short surprised exclamation ending in ! Voice asks how or what just happened."),
@@ -94,6 +94,8 @@ def matches_form(row):
     if form == "impact":
         return screen.endswith("!") and voice.endswith("?")
     if not screen.endswith("?"):
+        return False
+    if form == "mystery" and not voice.endswith("?"):
         return False
     if form == "challenge":
         return voice.endswith("?") and bool(re.match(r"(?i)^((can|would|could) you|which)\b", screen))
@@ -187,7 +189,7 @@ Do not reuse excluded headlines.""" + format_rules,
     if not approved:
         raise ValueError("No opening matched the supplied footage and constraints. Add a more specific brief.")
     if genshin:
-        approved.sort(key=lambda row: not row["screen"].strip().endswith("?"))
+        approved.sort(key=lambda row: (not row["screen"].strip().endswith("?"), not row["voice"].strip().endswith("?")))
     return approved
 
 

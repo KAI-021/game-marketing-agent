@@ -19,7 +19,7 @@ class GenshinOpeningsTests(unittest.TestCase):
                        hook("detail", "Watch her feet.", "Follow the frost."),
                        hook("impact", "The entire lake!", "How did she do that?"),
                        hook("challenge", "Would you step out?", "Which path would you take?")]},
-            {"hooks": [hook("mystery", "How does she cross?", "Look beneath her boots.")]},
+            {"hooks": [hook("mystery", "How does she cross?", "How does she get across the lake?")]},
             {"reviews": [{"index": i, "supported": True} for i in range(5)]}
         ]) as chat:
             rows = promo_direction.openings({"game": "genshin", "footage": "Lake freezes"}, [])
@@ -111,10 +111,10 @@ class GenshinOpeningsTests(unittest.TestCase):
                       "editorial_lane": "story", "evidence": []},
         }
         proposal = dict(form="mystery", style="Official action", screen="What weapon does Anastasya wield?",
-                        voice="Watch Anastasya take aim.",
+                        voice="What does Anastasya aim with?",
                         shot="Proposed in-game capture: Anastasya draws her bow.",
                         style_zh="官方动作", screen_zh="安娜丝塔夏用什么武器？",
-                        voice_zh="看安娜丝塔夏瞄准。", shot_zh="计划录制游戏内拉弓。",
+                        voice_zh="安娜丝塔夏用什么瞄准？", shot_zh="计划录制游戏内拉弓。",
                         source_urls=["https://www.hoyolab.com/article/1"])
         source = dict(title="Official skill showcase", url=proposal["source_urls"][0],
                       excerpt="Anastasya uses a bow in her official skill showcase.")
