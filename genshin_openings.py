@@ -75,6 +75,31 @@ Show the visual payoff immediately. Write natural, punchy ad copy, not camera in
 or descriptions in the voiceover. Avoid generic showcase labels. Keep production directions separate."""
 
 
+HOOK_FORMS = {
+    "mystery": ("悬念提问", "Mystery", "Ask what, why or how about a visible detail. Voice gives a clue, withholding the answer."),
+    "contrast": ("反差幽默", "Playful contrast", "Ask a playful rhetorical question about an expectation the shot overturns. Voice delivers the twist."),
+    "detail": ("细节揭秘", "Spot the detail", "Start screen with Watch, Look, Notice, Follow, or Spot. Voice directs attention to a specific small change."),
+    "impact": ("视觉冲击", "Visual surprise", "Use a short surprised exclamation ending in ! Voice asks how or what just happened."),
+    "challenge": ("互动挑战", "Viewer challenge", "Start screen with Can you, Would you, Could you or Which. Voice asks a specific follow-up question ending in ? inviting a prediction or choice."),
+}
+
+
+def matches_form(row):
+    screen, voice = row["screen"].strip(), row["voice"].strip()
+    form = row.get("form")
+    if not isinstance(form, str) or form not in HOOK_FORMS:
+        return False
+    if form == "detail":
+        return bool(re.match(r"(?i)^(watch|look|notice|follow|spot)\b", screen))
+    if form == "impact":
+        return screen.endswith("!") and voice.endswith("?")
+    if not screen.endswith("?"):
+        return False
+    if form == "challenge":
+        return voice.endswith("?") and bool(re.match(r"(?i)^((can|would|could) you|which)\b", screen))
+    return bool(re.match(r"(?i)^(what|why|how|who|where|when|is|are|can|does|did|do|would|could|need)\b", screen))
+
+
 def openings(brief, previous):
     genshin = brief.get("game") in ("Genshin Impact", "genshin", "原神")
     if genshin:
@@ -82,6 +107,16 @@ def openings(brief, previous):
     results = []
     seen = set(previous)
     for _ in range(2):
+        missing = {k: v[2] for k, v in HOOK_FORMS.items()
+                   if not any(r.get("form") == k for r in results)}
+        format_rules = """
+For Genshin, override the default quantity and ranking. Return exactly one hook per
+requested_forms key, adding that key as "form". Follow its syntax and intent in English
+and preserve the rhetorical device in Chinese. Sound like spontaneous short-form speech.
+No plain explanations, identity labels or statements with punctuation tacked on.
+Vary the spoken delivery too. Pair each question with a visible payoff in the shot.
+The same supplied action can support several angles. Never invent a premise.
+""" if genshin else ""
         answer = pipeline.chat(RULES + """
 Return JSON {"hooks":[{"style":"...","screen":"...","voice":"...","shot":"...",
 "style_zh":"...","screen_zh":"...","voice_zh":"...","shot_zh":"...",
@@ -99,14 +134,18 @@ the character in the screen or voice, and ground the shot in an available or exp
 When footage is absent, describe the shot as a proposed capture to verify in game, never as footage already owned.
 If screen or voice uses a fact from an official announcement, put its exact URL in source_urls.
 Use only URLs present in brief.official_sources. Footage-only creative lines can use an empty list.
-Do not reuse excluded headlines.""",
-                               {"brief": brief, "excluded": sorted(seen)})
+Do not reuse excluded headlines.""" + format_rules,
+                               {"brief": brief, "excluded": sorted(seen), **({"requested_forms": missing} if genshin else {})})
         for row in answer.get("hooks") or []:
             if genshin and isinstance(row, dict) and reaction_hook(row):
                 continue
             if not isinstance(row, dict) or any(not isinstance(row.get(k), str) or not row[k].strip()
                     for k in ("style","screen","voice","shot","style_zh","screen_zh","voice_zh","shot_zh")):
                 continue
+            if genshin:
+                if not matches_form(row) or row["form"] not in missing:
+                    continue
+                row["style_zh"], row["style"] = HOOK_FORMS[row["form"]][:2]
             screen, voice = row["screen"].strip(), row["voice"].strip()
             if (screen in seen or len(screen.split()) > 6 or len(voice.split()) > 8
                     or re.search(r"[\u3400-\u9fff]", screen + voice)
@@ -121,7 +160,7 @@ Do not reuse excluded headlines.""",
             results.append(row)
             if len(results) == 5:
                 break
-        if len(results) >= 3:
+        if len(results) >= (5 if genshin else 3):
             break
     if not results:
         raise ValueError("No distinct opening returned. Add a concrete action or footage to the brief.")
@@ -135,7 +174,9 @@ Do not reuse excluded headlines.""",
         "constraint. Reject factual story, identity, or availability claims without a source_urls "
         "entry whose excerpt actually supports that claim. Return JSON "
         "{\"reviews\":[{\"index\":0,\"supported\":true,\"reason\":\"...\"}]}; "
-        "include one decision for every zero-based candidate index.",
+        "include one decision for every zero-based candidate index." +
+        (" Reject label-only variation, flat narration of the frame, fake questions, or copy "
+         "that fails its stated rhetorical form. A direct address to you is allowed." if genshin else ""),
         {"brief": brief, "hooks": results},
     )
     decisions = {item.get("index"): item.get("supported") for item in review.get("reviews", [])
@@ -145,6 +186,8 @@ Do not reuse excluded headlines.""",
     approved = [row for index, row in enumerate(results) if decisions[index] is True]
     if not approved:
         raise ValueError("No opening matched the supplied footage and constraints. Add a more specific brief.")
+    if genshin:
+        approved.sort(key=lambda row: not row["screen"].strip().endswith("?"))
     return approved
 
 
@@ -171,7 +214,9 @@ def panel(game, topic, state, direction, zh, key, persist=None):
     saved = state.get("promo_candidates") or {}
     rows = saved["rows"] if saved.get("brief") == brief else []
     if game == "genshin":
-        rows = [row for row in rows if not reaction_hook(row)]
+        rows = [row for row in rows if not reaction_hook(row) and matches_form(row)]
+        st.caption(tr("优先生成悬念问句、反差幽默、细节提示、惊叹和互动挑战。只展示通过素材核对的开场。",
+                      "Questions, playful contrasts, detail cues, surprises and challenges. Only supported openings are shown."))
     if st.button(tr("换一组创意" if rows else "生成角色宣传开场" if direction == "character" else "自动推荐宣传开场",
                     "New ideas" if rows else "Recommend character openings" if direction == "character" else "Recommend promo openings"),
                  type="primary", key=key+"generate"):

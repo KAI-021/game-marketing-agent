@@ -8,6 +8,26 @@ import official_genshin
 
 
 class GenshinOpeningsTests(unittest.TestCase):
+
+    def test_forms_retry_only_missing_question(self):
+        def hook(form, screen, voice):
+            return dict(form=form, screen=screen, voice=voice, style=form, shot="Lake freezes",
+                        style_zh="类型", screen_zh="标题", voice_zh="配音", shot_zh="湖面结冰")
+        with patch.object(promo_direction.pipeline, "chat", side_effect=[
+            {"hooks": [hook("mystery", "Her path turns to ice?", "She walks."),
+                       hook("contrast", "Who needs a bridge?", "Anastasya just walks."),
+                       hook("detail", "Watch her feet.", "Follow the frost."),
+                       hook("impact", "The entire lake!", "How did she do that?"),
+                       hook("challenge", "Would you step out?", "Which path would you take?")]},
+            {"hooks": [hook("mystery", "How does she cross?", "Look beneath her boots.")]},
+            {"reviews": [{"index": i, "supported": True} for i in range(5)]}
+        ]) as chat:
+            rows = promo_direction.openings({"game": "genshin", "footage": "Lake freezes"}, [])
+        self.assertEqual(list(chat.call_args_list[1].args[1]["requested_forms"]), ["mystery"])
+        self.assertEqual(len(rows), 5)
+        self.assertTrue(all(r["screen"].endswith("?") for r in rows[:3]))
+        self.assertIn("How does she cross?", [r["screen"] for r in rows])
+
     def test_older_project_with_null_creator_prompt_opens_hooks(self):
         app = AppTest.from_file("app.py", default_timeout=30)
         app.session_state["interface-language"] = "zh"
@@ -90,10 +110,10 @@ class GenshinOpeningsTests(unittest.TestCase):
             "topic": {"title": "Anastasya discussion", "title_zh": "安娜丝塔夏角色讨论",
                       "editorial_lane": "story", "evidence": []},
         }
-        proposal = dict(style="Official action", screen="Anastasya draws her bow",
+        proposal = dict(form="mystery", style="Official action", screen="What weapon does Anastasya wield?",
                         voice="Watch Anastasya take aim.",
                         shot="Proposed in-game capture: Anastasya draws her bow.",
-                        style_zh="官方动作", screen_zh="安娜丝塔夏拉弓",
+                        style_zh="官方动作", screen_zh="安娜丝塔夏用什么武器？",
                         voice_zh="看安娜丝塔夏瞄准。", shot_zh="计划录制游戏内拉弓。",
                         source_urls=["https://www.hoyolab.com/article/1"])
         source = dict(title="Official skill showcase", url=proposal["source_urls"][0],
@@ -107,7 +127,7 @@ class GenshinOpeningsTests(unittest.TestCase):
             next(button for button in app.button if button.key.endswith("generate")).click()
             app.run()
         self.assertFalse(app.exception)
-        self.assertTrue(any("Anastasya draws her bow" in item.value for item in app.subheader))
+        self.assertTrue(any("What weapon does Anastasya wield?" in item.value for item in app.subheader))
         self.assertFalse(any(button.key == "generate-hooks-genshin" for button in app.button))
 
 
