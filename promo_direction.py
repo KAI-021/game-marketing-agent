@@ -50,20 +50,16 @@ Do not reuse excluded headlines. No post citations needed for creative filming i
 def panel(game, topic, state, direction, zh, key):
     tr = lambda cn, en: cn if zh else en
     solo = game == "genshin" and direction == "character"
-    choices = {"lake": ("过湖面","Cross the lake"), "bow": ("射箭","Shoot an arrow"),
-               "form": ("变身","Transform"), "run": ("跑动","Run"), "idle": ("待机","Idle pose")}
-    selected = st.multiselect(tr("能拍到的动作","Available actions"), list(choices),
-        default=[], format_func=lambda k: tr(*choices[k]), key=key+"actions") if solo else []
     details = st.text_area(tr("创意提示词和可拍素材","Creative prompt and available footage"),
         value="", key=key+"brief", placeholder=tr("写下想要的风格、画面和限制。","Describe the style, footage and constraints."))
     brief = dict(game=pipeline.GAMES[game]["name"], subject=topic.get("title_zh") or topic["title"],
-                 direction=direction, actions=[choices[k][1] for k in selected], footage=details.strip(), solo=solo)
+                 direction=direction, footage=details.strip(), solo=solo)
     if solo:
         st.caption(tr("只拍一个角色，不换队友或解锁新地图。按实录确认动作。","One character, no teammates or new areas. Verify actions in game."))
     saved = state.get("promo_candidates") or {}
     rows = saved["rows"] if saved.get("brief") == brief else []
     if st.button(tr("换一组创意" if rows else "生成宣传开场","New ideas" if rows else "Generate promo openings"),
-                 disabled=not (selected or details.strip()), type="primary", key=key+"generate"):
+                 disabled=not details.strip(), type="primary", key=key+"generate"):
         try:
             with st.spinner(tr("正在设计前三秒","Designing the first three seconds")):
                 rows = step(state, "Promo openings", lambda: openings(brief, [r["screen"] for r in rows]))
@@ -92,7 +88,7 @@ def build(event, preset):
 Return JSON {"title":"...","scenes":[{"narration":"...","subtitle":"...","visual":"...","purpose":"..."}]}.
 Exactly six shots. First shot is locked to the supplied hook (3 seconds). Each remaining shot
 is 6 seconds, 8-14 English words of voice, short English subtitle. Build on the opening's
-specific promise. Cover all selected actions. Vary framing and rhythm. End with a game invitation.
+specific promise. Use only footage described by the creator. Vary framing and rhythm. End with a game invitation.
 For solo use one character, no team switches. No reference clips. No new factual claims.""",
                                {"opening": preset, "previous_issues": feedback})
         try:
