@@ -8,6 +8,21 @@ import official_genshin
 
 
 class GenshinOpeningsTests(unittest.TestCase):
+    def test_older_project_with_null_creator_prompt_opens_hooks(self):
+        app = AppTest.from_file("app.py", default_timeout=30)
+        app.session_state["interface-language"] = "zh"
+        app.session_state["workflow_node"] = "hooks"
+        app.session_state["current_game"] = "Genshin Impact"
+        app.session_state["game-switch"] = "Genshin Impact"
+        app.session_state["genshin"] = {
+            "topic": {"title": "Anastasya discussion", "title_zh": "安娜丝塔夏角色讨论",
+                      "editorial_lane": "story", "evidence": []},
+            "creator_prompt": None,
+        }
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any(button.key.endswith("generate") for button in app.button))
+
     def test_official_source_excludes_player_posts_and_empty_articles(self):
         def data(name, params):
             if name == "getNewsList":
