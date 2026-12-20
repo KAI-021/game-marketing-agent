@@ -517,11 +517,7 @@ elif node == "hooks":
             import promo_direction
             zh = st.session_state.get("interface-language", "zh") == "zh"
             scope = f"promo-{game}-{sha(topic['title'].encode())[:12]}"
-            directions = {"character": ("角色宣传", "Character promo"), "gameplay": ("玩法展示", "Gameplay"),
-                          "event": ("活动宣传", "Event promo"), "posts": ("原帖分析", "Source-based opening")}
-            direction = st.radio("创作方向" if zh else "Creative direction", list(directions),
-                                 format_func=lambda k: directions[k][0 if zh else 1], horizontal=True,
-                                 key=scope+"direction", index=0 if game == "genshin" else 3)
+            direction = "posts"
             st.caption(localized_event_title(topic))
             if direction != "posts":
                 promo_direction.panel(game, topic, state, direction, zh, scope+direction)
