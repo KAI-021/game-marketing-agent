@@ -10,7 +10,23 @@ def reaction_hook(row):
     return any(re.search(r"\b(?:players?|gamers?|streamers?|viewers?|fans?|facecam|reaction videos?|comment cards?)\b|玩家|主播|观众|粉丝",
                          str(row.get(k, "")), re.I)
                for k in ("screen", "voice", "shot", "screen_zh", "voice_zh", "shot_zh",
-                         "first_shot", "voiceover", "on_screen_text"))
+                         "title", "first_shot", "voiceover", "on_screen_text"))
+
+
+def archive_other_opening(state, hook):
+    draft = state.get("draft")
+    if not draft or not hook:
+        return
+    first = (draft.get("scenes") or [{}])[0]
+    if all(first.get(field) == hook.get(key) for field, key in (
+            ("narration", "voiceover"), ("subtitle", "on_screen_text"), ("visual", "first_shot"))):
+        return
+    from project_store import remember_storyboard
+    remember_storyboard(state)
+    for key in ("draft", "ai_draft", "before", "preview", "visual_matches", "rough",
+                "voices", "draft_is_previous"):
+        state.pop(key, None)
+    state["revision"] = state.get("revision", 0) + 1
 
 
 def _repair_english_copy(scenes):
@@ -197,11 +213,14 @@ def panel(game, topic, state, direction, zh, key, persist=None):
             if st.button(tr("用这个开场写分镜","Use this opening"), key=key+str(i)):
                 if game == "genshin":
                     state["creator_prompt"] = details.strip()
-                state["chosen_hook"] = dict(pattern_id="creator-promo", topic_type=direction,
+                chosen = dict(pattern_id="creator-promo", topic_type=direction,
                     title=row["screen"], on_screen_text=row["screen"], voiceover=row["voice"],
                     first_shot=row["shot"], evidence_ids=[],
                     brief={**brief, "official_sources": saved.get("official_sources", [])},
                     style=row["style"])
+                if game == "genshin":
+                    archive_other_opening(state, chosen)
+                state["chosen_hook"] = chosen
                 if persist:
                     persist("writer")
                 st.session_state["workflow_node"] = "writer"
@@ -244,8 +263,8 @@ Hard language rule: narration and subtitle in every scene must be natural Englis
 the creator brief is Chinese. Never put Chinese, bilingual text, translation labels, or Chinese
 punctuation into narration or subtitle. Before returning JSON, scan every narration and subtitle
 for non-English characters and rewrite them.
-Treat words such as "first", "opening", and "early" in the creator brief as timing requirements.
-If the creator asks for a moment early, place it in shot one unless the brief specifies otherwise.
+With a selected hook, use shot two to answer its question or reveal its payoff.
+Apply timing requests in the brief from shot two onward. Without a hook, start with the brief.
 do not replace one with a poetic line, a generic portrait, a repeated lake image, or an invented
 transition. If the creator gives no sequence, choose the most compelling order yourself, placing
 a recognizable character-specific reveal or action in the first three seconds and building to the

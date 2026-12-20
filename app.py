@@ -746,7 +746,12 @@ if node == "writer":
     preset = selected_preset(game, references, True, selected=state.get("chosen_hook"))
     if game == "genshin" and preset:
         import promo_direction
+        if preset.get("pattern_id") == "creator-promo" and state.get("draft"):
+            previous = (state.get("ai_draft") or state["draft"]).get("hook_preset") or {}
+            if any(previous.get(k) != preset.get(k) for k in ("voiceover", "on_screen_text", "first_shot")):
+                promo_direction.archive_other_opening(state, preset)
         if promo_direction.reaction_hook(preset):
+            state.pop("chosen_hook", None)
             st.warning("已停用旧的玩家反应开场。请到「钩子拆解」重新选择，或直接按素材生成。"
                        if st.session_state.get("interface-language", "zh") == "zh" else
                        "Player reaction opening disabled. Choose a new hook or generate from footage.")
@@ -781,7 +786,17 @@ if node == "writer":
             st.session_state.get("interface-language", "zh") == "zh" else
             "Describe the visuals, style, and filming constraints for this storyboard.")
     if creative:
-        st.caption(preset["first_shot"])
+        if game == "genshin":
+            zh_writer = st.session_state.get("interface-language", "zh") == "zh"
+            st.subheader("第一幕 · 已选钩子" if zh_writer else "Shot 1 · Selected hook")
+            for label, field in zip(("旁白", "字幕", "画面") if zh_writer else
+                                    ("Voice", "Caption", "Visual"), ("voiceover", "on_screen_text", "first_shot")):
+                st.write(f"{label} · {preset.get(field, '')}")
+            if not state.get("draft"):
+                st.info("第一幕已选定，点击下方按钮生成完整分镜。" if zh_writer else
+                        "Opening selected. Generate the full storyboard below.")
+        else:
+            st.caption(preset["first_shot"])
         st.caption(preset["brief"]["footage"])
     if game != "genshin" and not preset and not creative_text.strip():
         st.info(t("Select an evidence-based opening in Hook Analyst first."))

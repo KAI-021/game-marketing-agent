@@ -8,6 +8,18 @@ import project_store
 
 
 class GenshinWriterFlowTests(unittest.TestCase):
+    def test_selecting_another_hook_archives_old_table(self):
+        import promo_direction as promo
+        old = dict(voiceover="Old line", on_screen_text="Old text", first_shot="Old frame")
+        draft = dict(scenes=[dict(narration="Old line", subtitle="Old text", visual="Old frame")])
+        state = dict(topic={"title": "Test"}, draft=draft, chosen_hook=old, rough=b"old")
+        promo.archive_other_opening(state, old)
+        self.assertIs(state["draft"], draft)
+        promo.archive_other_opening(state, dict(old, first_shot="New frame"))
+        self.assertNotIn("draft", state)
+        self.assertNotIn("rough", state)
+        self.assertEqual(state["draft_versions"][0]["chosen_hook"], old)
+
     def test_changed_brief_and_translation_keep_selected_opening(self):
         import promo_direction as promo
         hook = dict(pattern_id="creator-promo", voiceover="Where did the light go?",
