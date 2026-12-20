@@ -927,7 +927,11 @@ if node == "writer":
                     st.caption("按约每 3 秒一句调整旁白和画面。6 秒 2 句，9 秒 3 句。"
                                if st.session_state.get("interface-language", "zh") == "zh"
                                else "About one sentence per 3 seconds, with matching visual beats.")
-                save_revision = st.form_submit_button(t("Save edits and adapt narration"))
+                save_label = t("Save edits and adapt narration")
+                if game == "genshin":
+                    save_label += ("（约 3 秒一句）" if st.session_state.get("interface-language", "zh") == "zh"
+                                   else " (~3s per sentence)")
+                save_revision = st.form_submit_button(save_label)
                 regenerate_revision = st.form_submit_button(t("Regenerate from my description"), type="primary")
             if save_revision or regenerate_revision:
                 try:
@@ -957,6 +961,15 @@ if node == "writer":
                     for key in ("rough", "before", "preview", "visual_matches"):
                         state.pop(key, None)
                     save_project(project_id, game, state, "review")
+                    if timed_promo:
+                        chinese = st.session_state.get("interface-language", "zh") == "zh"
+                        summary = []
+                        for shot in revised["scenes"]:
+                            n = len(v.subtitle_sentences(shot["narration"], shot["seconds"]))
+                            seconds = float(shot["seconds"])
+                            summary.append(f"第{shot['scene']}镜 {seconds:g}秒 {n}句" if chinese else
+                                           f"Shot {shot['scene']} ({seconds:g}s, {n} sentences)")
+                        st.session_state["timing_summary"] = " · ".join(summary)
                     st.session_state["workflow_node"] = "review"
                     st.rerun()
                 except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
@@ -969,6 +982,8 @@ if node == "writer":
                   on_click=lambda: st.session_state.update(workflow_node="review"))
 
 if node == "review" or node == "video":
+    if summary := st.session_state.pop("timing_summary", None):
+        st.success(summary)
     draft = state.get("draft")
     if not draft:
         st.info(t("Generate a storyboard in Script Writer first."))
