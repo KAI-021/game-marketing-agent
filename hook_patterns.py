@@ -280,6 +280,28 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
                          "payoff": event.get("angle_en") or event.get("angle") or "Explain the cited player decision."})
     for ident in known - seen:
         failures.append({"pattern_id": ident, "stage": "format", "reason": "生成模型没有返回这一手法的结果。"})
+    # A new-character topic can still be useful when the creator only owns the
+    # character and wants a hands-on action showcase. Do not block that valid
+    # production path just because no discussion-style hook was suitable.
+    if not accepted and topic_type == "character" and evidence:
+        source_id = evidence[0]["id"]
+        subject = (event.get("title_zh") or event.get("title") or "the character").strip()
+        accepted.append({
+            "pattern_id": "character-action-showcase",
+            "topic_type": topic_type,
+            "title": "Character action showcase",
+            "structure_label": "角色动作展示",
+            "opening_line": "Watch this character move and fight.",
+            "first_three_seconds": "Show a clean in-game clip of the character moving, attacking, or using a skill.",
+            "on_screen_text": "Character action showcase",
+            "voiceover": "Watch this character move and fight.",
+            "first_shot": "Show a clean in-game clip of the character moving, attacking, or using a skill.",
+            "on_screen_text_zh": f"{subject}动作展示",
+            "voiceover_zh": "看看这个角色的移动和战斗动作。",
+            "first_shot_zh": "录制角色移动、射箭或释放技能的清晰游戏画面。",
+            "evidence_ids": [source_id],
+            "payoff": "Show the actions the creator can record with the owned character.",
+        })
     if not accepted and diagnostics is None:
         raise ValueError("No hook passed evidence, English, and length checks")
     review = chat(
