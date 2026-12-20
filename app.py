@@ -1053,6 +1053,9 @@ if node == "review" or node == "video":
                 music_bytes = music_file.getvalue()
         music_volume = st.slider(t("Background music volume"), 0, 30, 14, 1,
                                  key=f"background-music-volume-{game}") / 100
+        source_volume = st.slider("原视频音效音量" if st.session_state.get("interface-language", "zh") == "zh"
+                                  else "Original clip audio volume", 0, 100, 35, 5,
+                                  key=f"source-audio-volume-{game}") / 100
         st.caption(t("Use music you have permission to include. Leave this empty for voice only."))
         original_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in draft["scenes"]}
         edited_text = {row["scene"]: (row["narration"], row["subtitle"]) for row in current}
@@ -1090,6 +1093,7 @@ if node == "review" or node == "video":
             "pace": pace_choice,
             "music": sha(music_bytes) if music_bytes else "",
             "music_volume": music_volume,
+            "source_volume": source_volume,
             "credits": {name: credits[name] for name in selected_names if name in credits},
             "assets": {name: sha(assets[name]) for name in selected_names if name in assets},
             "library": {name: library_clips[name]["digest"] for name in selected_names if name in library_clips},
@@ -1104,7 +1108,7 @@ if node == "review" or node == "video":
                                         lambda: v.render(current, selected_assets(), state.setdefault("voices", {}),
                                                          credits=credits, voice=voice_choice,
                                                          pace=pace_choice, background_music=music_bytes,
-                                                         music_volume=music_volume))
+                                                         music_volume=music_volume, source_volume=source_volume))
                     state["rough"] = rendered
                     state["preview"] = (signature, rendered)
                     state["before"] = current
@@ -1120,7 +1124,7 @@ if node == "review" or node == "video":
                                         lambda: v.render(current, selected_assets(), state.setdefault("voices", {}),
                                                          credits=credits, voice=voice_choice,
                                                          pace=pace_choice, background_music=music_bytes,
-                                                         music_volume=music_volume))
+                                                         music_volume=music_volume, source_volume=source_volume))
                     state["preview"] = (signature, finished)
                     st.rerun()
                 except (ValueError, RuntimeError, OSError, TimeoutExpired) as exc:

@@ -647,6 +647,13 @@ def ffmpeg(args, folder):
         raise ValueError("FFmpeg failed: " + (message[-1][:160] if message else str(result.returncode)))
 
 
+def has_audio(path):
+    result = subprocess.run([ffmpeg_binary(), "-hide_banner", "-i", str(path)],
+                            capture_output=True, timeout=15)
+    return bool(re.search(r"Stream #0:\d+(?:\[0x[0-9a-f]+\])?(?:\([^)]*\))?: Audio:",
+                          result.stderr.decode("utf-8", "replace"), re.I))
+
+
 def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
     canvas = Image.new("RGBA", (1280, 720))
     draw = ImageDraw.Draw(canvas)
@@ -777,7 +784,7 @@ def fit_narration_durations(scenes, pace=1.25):
 
 
 def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1.25,
-           background_music=None, music_volume=0.14):
+           background_music=None, music_volume=0.14, source_volume=0.35):
     scenes = fit_narration_durations(scenes, pace)
     issues = check_script(scenes)
     if issues:
@@ -795,6 +802,7 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
         folder = Path(temp)
         files = []
         source_paths = {}
+        source_audio = {}
         for number, scene in enumerate(ordered):
             length = float(scene["seconds"])
             line = scene["narration"]
@@ -819,6 +827,8 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                 source_paths[scene["asset"]] = path
             path = source_paths[scene["asset"]]
             illustrated = path.suffix == ".png"
+            if scene["asset"] not in source_audio:
+                source_audio[scene["asset"]] = not illustrated and has_audio(path)
             (folder / f"voice{number}.wav").write_bytes(recorded)
             credit = (credits or {}).get(scene["asset"], {}).get("credit", "")
             if illustrated:
@@ -859,14 +869,19 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                 filters += (f"[{overlay_label}][{2 + sentence_index}:v]overlay=eof_action=repeat:format=auto:"
                             f"enable='between(t,{start:.3f},{end:.3f})'[{next_label}];")
                 overlay_label = next_label
-            filters += f"[{overlay_label}]null[v]"
+            filters += f"[{overlay_label}]null[v];[1:a]atempo={pace},apad[voice]"
+            if source_audio[scene["asset"]] and source_volume > 0:
+                filters += (f";[0:a]volume={source_volume},apad[original];"
+                            "[voice][original]amix=inputs=2:duration=first:dropout_transition=0[a]")
+            else:
+                filters += ";[voice]anull[a]"
             input_options = ["-loop", "1", "-framerate", "30"] if illustrated else [
                 "-ss", str(float(scene["start"]))]
             ffmpeg([*input_options, "-i", path.name,
                     "-i", f"voice{number}.wav",
                     *sum((["-loop", "1", "-i", caption_path.name] for caption_path in caption_paths), []),
                     "-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]",
-                    "-map", "1:a:0", "-af", f"atempo={pace},apad", "-t", str(length), "-c:v", "libx264",
+                    "-map", "[a]", "-t", str(length), "-c:v", "libx264",
                     "-threads:v", "2", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-c:a", "aac",
                     "-ar", "48000", "-ac", "2", output], folder)
             files.append(f"file '{output}'")
