@@ -4,6 +4,8 @@ import re
 
 from pipeline import GAMES, chat
 
+PROMO_CHOICES = True
+
 PATTERNS = {
     "character": [],
     "pull": [("pull-choice", "Pull A, or save for B?", "Two verified banner characters side by side"), ("pull-value", "Is A worth your pulls?", "Character and pull currency")],

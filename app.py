@@ -20,6 +20,9 @@ from agent_board import AGENTS, workflow_graph
 from asset_catalog import read_catalog
 from asset_library import MAX_BATCH_BYTES, read_file, records, tokens, windows
 from briefing import make_cards
+import hook_patterns
+if not getattr(hook_patterns, "PROMO_CHOICES", False):
+    importlib.reload(hook_patterns)
 from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, default_hooks,
                            generate_hooks, hook_event_with_official_sources, infer_type, revise_hook,
                            selected_preset, topic_type_eligible)
