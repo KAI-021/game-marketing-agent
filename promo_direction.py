@@ -122,7 +122,7 @@ is 6 seconds, 8-14 English words of voice, short English subtitle. Build on the 
 specific promise. Before writing, identify the concrete visual moments the creator asks to show
 in opening.brief.footage and opening.shot. Give every requested moment a clear, identifiable shot;
 When opening voiceover and on_screen_text are empty, create the opening yourself from the creator's
-footage brief. Do not fall back to a prewritten shoreline, attack, or transformation sequence.
+footage brief. Do not fall back to any prewritten scene sequence or location.
 Treat words such as "first", "opening", and "early" in the creator brief as timing requirements.
 If the creator asks for a moment early, place it in shot one unless the brief specifies otherwise.
 do not replace one with a poetic line, a generic portrait, a repeated lake image, or an invented
