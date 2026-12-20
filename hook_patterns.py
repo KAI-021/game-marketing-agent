@@ -283,7 +283,7 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
     # A new-character topic can still be useful when the creator only owns the
     # character and wants a hands-on action showcase. Do not block that valid
     # production path just because no discussion-style hook was suitable.
-    if not accepted and topic_type == "character" and evidence:
+    if not accepted and topic_type in {"character", "debate"} and evidence:
         source_id = evidence[0]["id"]
         subject = (event.get("title_zh") or event.get("title") or "the character").strip()
         accepted.append({
