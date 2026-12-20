@@ -206,6 +206,9 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
     patterns = [{"id": ident, **HOOK_MECHANISMS[ident]} for ident in MECHANISMS_BY_TYPE[topic_type]]
     result = chat(
         'Write opening proposals for an English short about the approved game topic. Use only supplied posts for facts. '
+        'Stay anchored to the approved topic title and angle. Do not turn an incidental, off-topic comment into the hook '
+        '(for example, do not make a character-build discussion into a pronunciation/name-mistake story just because '
+        'one sampled comment mentions a name). The hook must represent the selected topic, not an isolated sub-comment. '
         'Choose up to three distinct applicable mechanisms. Check applies_when against evidence before writing. '
         'First extract the named character, specific action, scene, reward, change, player concern, and official notice facts that actually appear. '
         'For a new character, center a cited ability, role, visual action, or player question; do not assume a banner exists. '
