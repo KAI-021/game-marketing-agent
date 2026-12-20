@@ -528,6 +528,9 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             "Keep exactly the supplied shot count and the supplied seconds for each shot, including shot one; "
             "the opening may be five seconds while its hook still works in the first three. "
             "Rewrite narration, subtitle, visual direction, and purpose to fit the description and duration. "
+            "Treat editor_description as feedback about the existing script, not footage, dialogue, "
+            "a caption, or an end card. Apply its meaning to the appropriate shots. Never copy the "
+            "feedback itself into any scene field. "
             "Use roughly one short spoken sentence per three seconds: 3s = one, 5–7s = two, 8–10s = three, 20–25s = seven to eight. "
             "For longer shots, use the nearest number of three-second beats. Do not pad with repeated wording. "
             + ("Use only planned creator footage. Follow editor_description in order, even when it changes "
@@ -557,6 +560,10 @@ def regenerate_from_description(draft, event, edited_scenes, description):
              "previous_feedback": feedback})
         try:
             scenes = response["scenes"]
+            comment = description.strip()
+            if comment and any(comment.casefold() in str(scene.get(field, "")).casefold()
+                               for scene in scenes for field in ("narration", "subtitle", "visual", "purpose", "card_title")):
+                raise ValueError("Editor feedback was copied into a shot; apply the requested change instead.")
             if promo:
                 for scene, duration in zip(scenes, durations):
                     scene.update(seconds=duration, evidence_ids=[], structure_ids=[])

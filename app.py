@@ -882,6 +882,9 @@ if node == "review" or node == "video":
             for warning in draft["warnings"]:
                 st.warning(warning)
             if draft.get("agent_audit"):
+                st.caption("下表是脚本生成与修改记录。‘详情’记录你提交的修改意见，不是视频画面或字幕。" if
+                           st.session_state.get("interface-language", "zh") == "zh" else
+                           "The table below is the generation and revision log. Details record editor feedback, not video frames or captions.")
                 st.dataframe(draft["agent_audit"], hide_index=True,
                              column_config=labels_for("stage", "attempt", "status", "details"))
             if draft.get("review"):
