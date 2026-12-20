@@ -747,29 +747,39 @@ if node == "writer":
         st.caption(t("Opening method · Analyzed references"))
     solo = game == "genshin" and (preset or {}).get("pattern_id") == "character-action-showcase"
     creative = (preset or {}).get("pattern_id") == "creator-promo"
-    if creative:
+    if game == "genshin" or creative:
         import promo_direction
+    creative_text = ""
+    if game == "genshin":
+        creative_text = st.text_area(
+            "创意提示词和可拍素材" if st.session_state.get("interface-language", "zh") == "zh"
+            else "Creative direction and available footage",
+            value=state.get("creator_prompt", ""), key=f"creator-prompt-{game}",
+            placeholder="写下想展示的画面、风格和拍摄限制；分镜会按这些内容生成。" if
+            st.session_state.get("interface-language", "zh") == "zh" else
+            "Describe the visuals, style, and filming constraints for this storyboard.")
+    if creative:
         st.caption(preset["first_shot"])
         st.caption(preset["brief"]["footage"])
-    if solo:
-        import solo_promo
-        zh = st.session_state.get("interface-language", "zh") == "zh"
-        st.info("单角色宣传片 · 33 秒实录模板。只用已开放的岸边，动作需对照实录确认。此模板不套用参考视频。" if zh else
-                "Solo promo · 33s shoreline template. Verify actions against your footage. Reference videos are not used.")
-        labels = dict(lake="过湖面", bow="射箭", form="变身") if zh else dict(lake="Cross the lake", bow="Archery", form="Transform")
-        actions = st.multiselect("计划实录的动作（可取消）" if zh else "Planned actions", list(labels),
-                                 default=list(labels), format_func=labels.get, key=f"solo-{game}-{topic['title']}")
-    if not preset:
+    if not preset and not creative_text.strip():
         st.info(t("Select an evidence-based opening in Hook Analyst first."))
-    if st.button(t("Generate storyboard and run checks"), type="primary", icon=":material/auto_awesome:", key=f"draft-{game}", disabled=not preset):
+    if solo and not creative_text.strip():
+        st.info("请填写创意提示词后生成分镜。" if st.session_state.get("interface-language", "zh") == "zh"
+                else "Enter a creative brief to generate this storyboard.")
+    if st.button(t("Generate storyboard and run checks"), type="primary", icon=":material/auto_awesome:",
+                 key=f"draft-{game}", disabled=(not preset and not creative_text.strip()) or
+                 (solo and not creative_text.strip())):
         state["draft_is_previous"] = True
         try:
+            if game == "genshin":
+                state["creator_prompt"] = creative_text.strip()
             remember_storyboard(state)
             save_project(project_id, game, state, "writer")
             with st.spinner(t("Generating the English storyboard")):
                 draft = step(state, "Writer and script review agents",
-                             lambda: promo_direction.build(topic, preset) if creative else
-                             solo_promo.build(topic, preset, actions) if solo else
+                             lambda: promo_direction.build(topic, preset or {}, creative_text) if
+                             game == "genshin" and creative_text.strip() else
+                             promo_direction.build(topic, preset) if creative else
                              v.draft(state.get("hook_topic") or topic, references, [], hook_preset=preset))
             state.update(draft=draft, revision=state.get("revision", 0) + 1, voices={})
             state["draft_is_previous"] = False

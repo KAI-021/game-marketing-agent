@@ -99,13 +99,19 @@ def panel(game, topic, state, direction, zh, key):
                 st.rerun()
 
 
-def build(event, preset):
+def build(event, preset, brief_override=None):
     # A creator's footage brief supersedes the trend's editorial angle, including
     # for openings saved before the creator entered or revised that brief.
     creator_brief = dict(preset.get("brief") or {})
+    if brief_override is not None:
+        creator_brief = dict(game="Genshin Impact", subject=event.get("title_zh") or event.get("title", ""),
+                             footage=brief_override.strip(), solo=True)
     if creator_brief.get("footage", "").strip():
         creator_brief["angle"] = ""
     creator_preset = {**preset, "brief": creator_brief}
+    if brief_override is not None:
+        creator_preset.update(pattern_id="creator-promo", title=creator_brief["subject"],
+                              on_screen_text="", voiceover="", first_shot="", style="creator-directed")
     feedback = []
     for _ in range(3):
         answer = pipeline.chat(RULES + """
@@ -115,6 +121,10 @@ incompatible filming direction to the creator's permitted footage. Each remainin
 is 6 seconds, 8-14 English words of voice, short English subtitle. Build on the opening's
 specific promise. Before writing, identify the concrete visual moments the creator asks to show
 in opening.brief.footage and opening.shot. Give every requested moment a clear, identifiable shot;
+When opening voiceover and on_screen_text are empty, create the opening yourself from the creator's
+footage brief. Do not fall back to a prewritten shoreline, attack, or transformation sequence.
+Treat words such as "first", "opening", and "early" in the creator brief as timing requirements.
+If the creator asks for a moment early, place it in shot one unless the brief specifies otherwise.
 do not replace one with a poetic line, a generic portrait, a repeated lake image, or an invented
 transition. If the creator gives no sequence, choose the most compelling order yourself, placing
 a recognizable character-specific reveal or action in the first three seconds and building to the
@@ -134,6 +144,10 @@ Do not infer a specific costume, silhouette, prop, particle effect, camera movem
 or setting from a broad action label. For example, a named burst supports showing its recorded
 animation, but does not establish a crown or any particular visual effect. Describe unknown
 details as footage to select from the recording, without inventing how they look.
+The visual field must stay literal: name the requested recorded action and framing only. If the
+brief does not describe how a form change, projectile, or burst looks, write "record the actual
+in-game animation as captured" instead of inventing its appearance, cause, or result. Do not
+claim a new form changes her face, clothes, or weapons unless the creator explicitly says so.
 Before returning JSON, check the scenes against the creator's list of requested moments. Confirm
 each is visible in a specific shot, no unrequested visual detail has been assumed, no shot merely
 repeats a previous one, and the final frame contains only footage the brief actually establishes.
@@ -151,16 +165,19 @@ clips. No new factual claims. Use only footage described or explicitly planned b
             scenes = answer["scenes"]
             if not isinstance(scenes, list) or len(scenes) != 6:
                 raise ValueError("Expected six shots")
-            scenes[0]["narration"] = preset["voiceover"]
-            scenes[0]["subtitle"] = preset["on_screen_text"]
-            scenes[0]["purpose"] = preset["style"]
+            if brief_override is None:
+                scenes[0]["narration"] = preset["voiceover"]
+                scenes[0]["subtitle"] = preset["on_screen_text"]
+                scenes[0]["purpose"] = preset["style"]
             for i, scene in enumerate(scenes):
                 scene.update(seconds=6 if i else 3, evidence_ids=[], structure_ids=[], card_title="")
             plan = video.checked_storyboard(dict(title=answer["title"], scenes=scenes), set(), set(), solo=True)
             feedback = video.check_script(scenes) + video.marketing_checks(scenes)
             if feedback:
                 continue
-            effective_preset = {**creator_preset, "first_shot": scenes[0]["visual"]}
+            effective_preset = {**creator_preset, "first_shot": scenes[0]["visual"],
+                                "voiceover": scenes[0]["narration"],
+                                "on_screen_text": scenes[0]["subtitle"]}
             review = video.script_review(plan, dict(event={"title": creator_brief.get("subject") or event.get("title", ""), "evidence": []},
                 references=[], hook_template=effective_preset,
                 play_concept="Follow the creator brief only. Do not import the trend's role, build, or pull discussion. Check actions and locations against the creator's permitted footage."))
