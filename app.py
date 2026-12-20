@@ -521,8 +521,7 @@ elif node == "hooks":
             direction = "character" if game == "genshin" else "posts"
             st.caption(localized_event_title(topic))
             if direction != "posts":
-                promo_direction.panel(game, topic, state, direction, zh, scope+direction,
-                                      persist=lambda node: save_project(project_id, game, state, node))
+                promo_direction.panel(game, topic, state, direction, zh, scope+direction)
             else:
                 st.caption("热点用于选题，开场展示可实录的玩法。事实性描述仍需来源支持。"
                            if st.session_state.get("interface-language", "zh") == "zh" else
