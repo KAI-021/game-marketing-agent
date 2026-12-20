@@ -179,7 +179,7 @@ def script_review(result, context):
         'For promotional event and character shorts, keep negative player reactions and quote cards in the analysis, not the video. '
         'Keep player quotes in research notes even for community debate topics. '
         'Use at most one announcement screenshot or text card in a promotional short. '
-        'For character-action-showcase only, allow empty citations for planned own-footage shots, '
+        'For creator-promo, use hook_template.brief as the permitted filming plan. Block shots outside it. Only enforce single character when brief.solo is true. Allow uncited filming directions and creative copy but block unsupported facts. For character-action-showcase only, allow empty citations for planned own-footage shots, '
         'camera direction, creative invitations and actions selected in hook_template.actions. '
         'These await footage confirmation. Require one character, unlocked generic locations and no teammates. '
         'Block uncited claims about mechanics, damage, rewards or availability even in this mode. '
@@ -476,7 +476,7 @@ def review_human_revision(draft, event, edited_scenes):
         {"title": draft["title"], "scenes": edited_scenes},
         {row["id"] for row in event["evidence"]},
         {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
-        solo=(draft.get("hook_preset") or {}).get("pattern_id") == "character-action-showcase",
+        solo=(draft.get("hook_preset") or {}).get("pattern_id") in ("character-action-showcase", "creator-promo"),
     )["scenes"]
     warnings = check_script(revised["scenes"])
     preset = draft.get("hook_preset")
@@ -546,7 +546,7 @@ def regenerate_from_description(draft, event, edited_scenes, description):
                 {"title": draft["title"], "scenes": scenes},
                 {row["id"] for row in event["evidence"]},
                 {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
-                solo=(draft.get("hook_preset") or {}).get("pattern_id") == "character-action-showcase",
+                solo=(draft.get("hook_preset") or {}).get("pattern_id") in ("character-action-showcase", "creator-promo"),
             )
             pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
             for _ in range(3):
