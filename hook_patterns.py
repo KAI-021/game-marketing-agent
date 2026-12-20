@@ -122,6 +122,21 @@ def default_hooks(game, event, topic_type):
     evidence_ids = [row["id"] for row in event.get("evidence", []) if row.get("id") is not None][:3]
     if not evidence_ids:
         return []
+    if topic_type == "character" or (topic_type == "debate" and re.search(
+            r"角色|character", f"{event.get('title', '')} {event.get('title_zh', '')}", re.I)):
+        shot = "Record one character moving into an attack in an already unlocked area."
+        return [{
+            "pattern_id": "character-action-showcase", "topic_type": "character",
+            "source_kind": "editorial_default", "structure_label": "角色动作展示",
+            "on_screen_text": "Solo showcase", "title": "Solo showcase",
+            "voiceover": "Watch the transition into the attack.",
+            "opening_line": "Watch the transition into the attack.",
+            "first_shot": shot, "first_three_seconds": shot,
+            "on_screen_text_zh": "单角色动作展示", "voiceover_zh": "看移动怎么衔接攻击。",
+            "first_shot_zh": "在已解锁区域，只录这个角色从移动到出手的连续画面。",
+            "evidence_ids": evidence_ids[:1],
+            "payoff": "Use only this character in an unlocked area. Show movement and attacks without teammates or specific maps.",
+        }]
     official_ids = {row.get("id") for row in event.get("evidence", []) if row.get("source_type") == "official"}
     if game == "identityv" and topic_type == "reward" and {-20261210, -20261211, -20261217} <= official_ids:
         proposals = [
@@ -280,28 +295,6 @@ def generate_hooks(game, event, topic_type, diagnostics=None):
                          "payoff": event.get("angle_en") or event.get("angle") or "Explain the cited player decision."})
     for ident in known - seen:
         failures.append({"pattern_id": ident, "stage": "format", "reason": "生成模型没有返回这一手法的结果。"})
-    # A new-character topic can still be useful when the creator only owns the
-    # character and wants a hands-on action showcase. Do not block that valid
-    # production path just because no discussion-style hook was suitable.
-    if not accepted and topic_type in {"character", "debate"} and evidence:
-        source_id = evidence[0]["id"]
-        subject = (event.get("title_zh") or event.get("title") or "the character").strip()
-        accepted.append({
-            "pattern_id": "character-action-showcase",
-            "topic_type": topic_type,
-            "title": "Character action showcase",
-            "structure_label": "角色动作展示",
-            "opening_line": "Watch this character move and fight.",
-            "first_three_seconds": "Show a clean in-game clip of the character moving, attacking, or using a skill.",
-            "on_screen_text": "Character action showcase",
-            "voiceover": "Watch this character move and fight.",
-            "first_shot": "Show a clean in-game clip of the character moving, attacking, or using a skill.",
-            "on_screen_text_zh": f"{subject}动作展示",
-            "voiceover_zh": "看看这个角色的移动和战斗动作。",
-            "first_shot_zh": "录制角色移动、射箭或释放技能的清晰游戏画面。",
-            "evidence_ids": [source_id],
-            "payoff": "Show the actions the creator can record with the owned character.",
-        })
     if not accepted and diagnostics is None:
         raise ValueError("No hook passed evidence, English, and length checks")
     review = chat(
