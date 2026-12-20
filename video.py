@@ -173,6 +173,9 @@ def checked_storyboard(result, evidence_ids, reference_ids, *, solo=False):
 def script_review(result, context):
     response = chat(
         'You are the independent script reviewer. Evaluate the supplied draft, never rewrite it. '
+        'For creator-promo and character-action-showcase, editor_plan is the latest filming brief. '
+        'It overrides earlier action lists and the old opening. Check the requested action order. '
+        'Treat requested visuals as planned clips pending verification, never as proof of a mechanic. '
         'Judge whether this plays as an engaging game marketing short rather than a news bulletin. '
         'Identify visual-description voiceover, repeated announcement summaries, and generic player-hype claims. '
         'Require a concrete opening payoff, one idea per shot, and filmable in-game footage or interface directions. '
@@ -502,6 +505,13 @@ def review_human_revision(draft, event, edited_scenes):
 def regenerate_from_description(draft, event, edited_scenes, description):
     """Rewrite the script to fit editor-specified shot lengths and direction."""
     event = event_for_selected_hook(event, draft.get("hook_preset"))
+    hook = draft.get("hook_preset") or {}
+    promo = hook.get("pattern_id") in ("creator-promo", "character-action-showcase")
+    if promo:
+        draft = copy.deepcopy(draft)
+        hook = draft["hook_preset"]
+        if description.strip():
+            hook["editor_plan"] = description.strip()
     if not description.strip():
         description = "Adapt narration and visual directions to the edited shot durations."
     edited_scenes = copy.deepcopy(edited_scenes)
@@ -520,6 +530,13 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             "Rewrite narration, subtitle, visual direction, and purpose to fit the description and duration. "
             "Use roughly one short spoken sentence per three seconds: 3s = one, 5–7s = two, 8–10s = three, 20–25s = seven to eight. "
             "For longer shots, use the nearest number of three-second beats. Do not pad with repeated wording. "
+            + ("Use only planned creator footage. Follow editor_description in order, even when it changes "
+               "shot one. The latest plan overrides earlier action lists. No unlisted characters or locations. "
+               "Use cinematic copy, not a play-by-play. Show requested visuals as filming directions only. "
+               "No factual claims about mechanics, damage, rewards or availability. Do not cite posts. "
+               "Return JSON with scenes containing seconds, narration, subtitle, visual, purpose and card_title. "
+               "Omit evidence_ids and structure_ids. "
+               if promo else
             "Preserve a human-selected hook's factual premise, but expand its line when the editor lengthens it. "
             "Put a concrete, sourced opening payoff on screen within the first three seconds even if shot one is longer. "
             "Use close paraphrases of documented features, avoiding invented actions or promised outcomes. "
@@ -531,14 +548,18 @@ def regenerate_from_description(draft, event, edited_scenes, description):
             "rather than shortening or replacing a documented activity. "
             "Cite only the supplied evidence IDs and do not invent gameplay, rewards, or visuals. "
             "Return JSON with title and scenes, each scene containing seconds, narration, subtitle, visual, "
-            "purpose, card_title, evidence_ids, and structure_ids. No commentary outside JSON.",
+            "purpose, card_title, evidence_ids, and structure_ids. No commentary outside JSON."),
             {"title": draft["title"], "editor_description": description.strip(),
              "requested_scenes": edited_scenes,
-             "evidence": [{key: row[key] for key in ("id", "quote", "url")}
+             "opening": hook,
+             "evidence": [] if promo else [{key: row[key] for key in ("id", "quote", "url")}
                           for row in event["evidence"]],
              "previous_feedback": feedback})
         try:
             scenes = response["scenes"]
+            if promo:
+                for scene in scenes:
+                    scene.update(evidence_ids=[], structure_ids=[])
             if len(scenes) != len(edited_scenes) or any(
                     float(scene["seconds"]) != expected for scene, expected in zip(scenes, durations)):
                 raise ValueError("Keep every shot's requested duration exactly.")
@@ -548,16 +569,22 @@ def regenerate_from_description(draft, event, edited_scenes, description):
                 {row["structure_id"] for row in draft.get("breakdown", []) if row.get("structure_id")},
                 solo=(draft.get("hook_preset") or {}).get("pattern_id") in ("character-action-showcase", "creator-promo"),
             )
-            pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
+            def pacing_checks(rows):
+                return check_script(rows) + ([] if promo else narration_pacing_feedback(rows))
+            pacing = pacing_checks(proposed["scenes"])
             for _ in range(3):
                 narration_issues = [issue for issue in pacing if any(
                     term in issue for term in ("too fast to narrate", "spoken sentences", "narration words"))]
                 if not narration_issues:
                     break
                 proposed = repair_narration_pacing(proposed, event, narration_issues, draft.get("hook_preset"))
-                pacing = check_script(proposed["scenes"]) + narration_pacing_feedback(proposed["scenes"])
+                pacing = pacing_checks(proposed["scenes"])
             if pacing:
                 raise ValueError("; ".join(pacing))
+            if promo:
+                first = proposed["scenes"][0]
+                hook.update(title=first["subtitle"], on_screen_text=first["subtitle"],
+                            voiceover=first["narration"], first_shot=first["visual"], evidence_ids=[])
             candidate = review_human_revision(draft, event, proposed["scenes"])
             candidate.setdefault("agent_audit", []).append(
                 {"stage": "Editor description", "attempt": attempt, "status": "Pass", "details": [description.strip()]})
