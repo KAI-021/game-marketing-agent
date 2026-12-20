@@ -96,9 +96,9 @@ Do not reuse excluded headlines.""",
 
 def panel(game, topic, state, direction, zh, key, persist=None):
     tr = lambda cn, en: cn if zh else en
-    details = st.text_area(tr("创意提示词和可拍素材","Creative prompt and available footage"),
+    details = str(st.text_area(tr("创意提示词和可拍素材","Creative prompt and available footage"),
         value=(state.get("creator_prompt") or "") if game == "genshin" else "", key=key+"brief",
-        placeholder=tr("写下想要的风格、画面和限制。","Describe the style, footage and constraints.")) or ""
+        placeholder=tr("写下想要的风格、画面和限制。","Describe the style, footage and constraints.")) or "")
     solo = bool(re.search(r"单角色|只拍一个角色|不要队友|solo|one character|no teammates",
                           details, re.I))
     st.caption(tr("可直接用官方资料推荐开场；写入可拍画面后会优先按你的素材设计。",
