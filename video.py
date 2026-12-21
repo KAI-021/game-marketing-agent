@@ -876,15 +876,14 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                 crop, content_width, content_height = content_crop(path, float(scene["start"]), folder)
             picture_height = min(720, int(1280 * content_height / content_width))
             picture_bottom = (720 + picture_height) // 2
-            # Keep timed speech captions when enabled, or use standalone text on silent shots.
-            text = (line or scene["subtitle"]) if scene["subtitle"] else ""
+            # Lower captions follow speech independently of the upper emphasis text.
+            text = line
             sentences = subtitle_sentences(text, spoken_seconds) or [(0, length, "")]
             caption_paths = []
             for sentence_index, (_, _, sentence) in enumerate(sentences):
                 caption_path = folder / f"caption{number}_{sentence_index}.png"
                 caption(sentence, caption_path, credit, picture_bottom,
-                        (scene.get("card_title") or scene.get("emphasis") or scene["subtitle"])
-                        if line and text else "", narrated=bool(line))
+                        scene["subtitle"], narrated=bool(line))
                 caption_paths.append(caption_path)
             subtitle_file = folder / f"subtitle{number}.srt"
             write_srt(text, length, subtitle_file)

@@ -1154,11 +1154,13 @@ if node == "review" or node == "video":
         fields = ("scene", "order", "asset", "start", "seconds", "narration", "subtitle")
         label = "Review edit" if state.get("rough") else "Rough-cut timeline"
         st.markdown(f"**{t(label)}**")
-        st.caption("旁白和字幕均可留空。清空旁白后，该镜头只保留原声和背景音乐，音量按下方设置。"
-                   if st.session_state.get('interface-language', 'zh') == 'zh' else "Narration and captions are optional. Blank narration keeps only clip audio and music at the selected volumes.")
+        timeline_zh = st.session_state.get("interface-language", "zh") == "zh"
+        st.caption("英文旁白控制配音和底部白字。清空顶部黄字只会隐藏黄字。"
+                   if timeline_zh else "Narration controls voice and bottom captions. Clearing the yellow text hides only the top line.")
         edited = st.data_editor([{k: row[k] for k in fields} for row in initial],
                                 disabled=["scene"], hide_index=True, num_rows="fixed",
                                 column_config={**labels_for("scene", "order", "start", "seconds", "narration", "subtitle"),
+                                               "subtitle": "顶部黄字（可留空）" if timeline_zh else "Top yellow text (optional)",
                                                "asset": st.column_config.SelectboxColumn(
                                     t("Media"), options=["", *credits], required=True)},
                                 key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}-{sha(json.dumps([row['asset'] for row in initial]).encode())[:10]}")
@@ -1252,7 +1254,7 @@ if node == "review" or node == "video":
 
         selected_names = {row["asset"] for row in current}
         signature = sha(json.dumps({
-            "layout": v.layout(current),
+            "layout": v.layout(current), "caption_version": 2,
             "voice_provider": voice_provider,
             "voice": voice_choice,
             "pace": pace_choice,
