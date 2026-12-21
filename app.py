@@ -27,7 +27,7 @@ from hook_patterns import (HOOK_MECHANISMS, MECHANISMS_BY_TYPE, TYPE_LABELS, def
                            generate_hooks, hook_event_with_official_sources, infer_type, revise_hook,
                            selected_preset, topic_type_eligible)
 from interface import columns as labels_for, initial_language, language_name, remember_language, translate as t
-from media_workspace import show as show_media_library, upload_source
+from project_media import show as show_media_library, upload_source
 from project_store import (backup_bytes, load_project, new_project_id, parse_backup,
                            read_video, remember_storyboard, restore_storyboard, save_project,
                            save_video, saved_videos,
@@ -1064,9 +1064,8 @@ if node == "review" or node == "video":
         st.info(t("Next: upload your gameplay clips, assign one clip to each shot, render a rough cut, then download the MP4."))
         import media_bin
         upload_source(game, "production", project=state)
-        media_controls = st.expander("删除素材 / 回收站" if st.session_state.get("interface-language", "zh") == "zh"
-                                     else "Delete footage / Trash")
         with st.expander(t("Manage the media library")):
+            media_controls = st.container()
             show_media_library(game, allow_upload=False, project=state)
         items, listed_references, _ = records(game)
         items, trash = media_bin.split_media(items, state)

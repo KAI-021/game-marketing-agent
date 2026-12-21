@@ -57,7 +57,9 @@ def panel(game, project_id, state, items, trash, current):
     message = st.session_state.pop(prefix + "-message", None)
     if message:
         st.success(message)
+    st.subheader("删除素材 / 回收站" if zh else "Delete footage / Trash")
     if not items and not trash:
+        st.caption("暂无已上传素材。" if zh else "No footage uploaded yet.")
         return
     st.caption("只影响当前项目。删除后可从回收站恢复素材，其他项目和已保存的视频不变。"
                if zh else "Only this project changes. Restore files from Trash. Other projects and saved videos are unaffected.")
