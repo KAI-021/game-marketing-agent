@@ -8,7 +8,7 @@ from asset_library import (MAX_BATCH_BYTES, MAX_UPLOAD_BYTES, discover_youtube, 
 from interface import columns as labels_for, translate as t
 
 
-def upload_source(game, location):
+def upload_source(game, location, *, project=None):
     prefix = f"media-upload-{game}-{location}"
     generation_key = f"{prefix}-generation"
     generation = st.session_state.setdefault(generation_key, 0)
@@ -50,6 +50,12 @@ def upload_source(game, location):
         for file, *details in entries:
             try:
                 added = save_media(game, file.getvalue(), *(value.strip() for value in details))
+                if project is not None and project.get("removed_media"):
+                    from hashlib import sha256
+                    digest = sha256(file.getvalue()).hexdigest()
+                    if digest in project["removed_media"]:
+                        project["removed_media"].remove(digest)
+                        added = True
                 if added:
                     results["saved"] += 1
                 else:
@@ -70,7 +76,7 @@ def upload_source(game, location):
             st.error(error)
 
 
-def show(game, *, allow_upload=True):
+def show(game, *, allow_upload=True, project=None):
     if allow_upload:
         upload_source(game, "library")
     with st.form(f"media-reference-{game}", clear_on_submit=True):
@@ -95,6 +101,9 @@ def show(game, *, allow_upload=True):
         except (ValueError, OSError) as exc:
             st.error(str(exc))
     items, references, runs = records(game)
+    if project is not None:
+        from media_bin import split_media
+        items, _ = split_media(items, project)
     clips = windows(items)
     sources = ", ".join(sorted({item["source"].split("/")[2] if item["source"].startswith("https://")
                                 else t(item["source"]) for item in items})) or t("None yet")

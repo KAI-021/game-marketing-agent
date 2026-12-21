@@ -1062,10 +1062,14 @@ if node == "review" or node == "video":
         st.subheader(t("2. Upload production footage"))
         st.caption(t("Film or source the shots above. Upload the original clips and keep their credits with the files."))
         st.info(t("Next: upload your gameplay clips, assign one clip to each shot, render a rough cut, then download the MP4."))
-        upload_source(game, "production")
+        import media_bin
+        upload_source(game, "production", project=state)
+        media_controls = st.expander("删除素材 / 回收站" if st.session_state.get("interface-language", "zh") == "zh"
+                                     else "Delete footage / Trash")
         with st.expander(t("Manage the media library")):
-            show_media_library(game, allow_upload=False)
+            show_media_library(game, allow_upload=False, project=state)
         items, listed_references, _ = records(game)
+        items, trash = media_bin.split_media(items, state)
         library_clips = windows(items)
         assets = {}
         credits = {name: {key: clip[key] for key in ("source", "credit", "permission")}
@@ -1158,6 +1162,8 @@ if node == "review" or node == "video":
                                     t("Media"), options=["", *credits], required=True)},
                                 key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}-{sha(json.dumps([row['asset'] for row in initial]).encode())[:10]}")
         current = [{**ref, **row} for ref, row in zip(initial, edited)]
+        with media_controls:
+            media_bin.panel(game, project_id, state, items, trash, current)
         held_tails = []
         timing_issues = []
         for row in current:
