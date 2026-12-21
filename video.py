@@ -374,14 +374,14 @@ def draft(event, references, assets, *, hook_preset=None):
     return output
 
 
-def check_script(scenes):
+def check_script(scenes, *, allow_blank=False):
     issues = []
     seconds = [float(s["seconds"]) for s in scenes]
     if any(not 3 <= n <= 25 for n in seconds) or not 30 <= sum(seconds) <= 60:
         issues.append("Each shot must be 3–25 seconds and the total must be 30–60 seconds")
     for scene, duration in zip(scenes, seconds):
-        if any(not re.search(r"[A-Za-z]", str(scene[k])) or
-               re.search(r"[\u3000-\u9fff]", str(scene[k])) for k in ("narration", "subtitle")):
+        if any((not allow_blank or scene[k].strip()) and (not re.search(r"[A-Za-z]", str(scene[k])) or
+               re.search(r"[\u3000-\u9fff]", str(scene[k]))) for k in ("narration", "subtitle")):
             issues.append(f"Shot {scene['scene']} requires English narration and captions")
         if len(scene["narration"].split()) > 3 * duration:
             issues.append(f"Shot {scene['scene']} may be too fast to narrate")
@@ -680,7 +680,7 @@ def has_audio(path):
                           result.stderr.decode("utf-8", "replace"), re.I))
 
 
-def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
+def caption(text, output, attribution="", picture_bottom=720, emphasis="", *, narrated=True):
     canvas = Image.new("RGBA", (1280, 720))
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.load_default(size=38)
@@ -706,9 +706,12 @@ def caption(text, output, attribution="", picture_bottom=720, emphasis=""):
         y2 = 112
         draw.text((x2, y2), label, font=emphasis_font, fill=(255, 220, 90),
                   stroke_width=2, stroke_fill=(25, 35, 50))
-    label = "AI narration"
+    label = "AI narration" if narrated else ""
     if attribution:
-        label += " | Footage: " + attribution
+        label += (" | " if label else "") + "Footage: " + attribution
+    if not label:
+        canvas.save(output)
+        return
     badge_font = ImageFont.load_default(size=18)
     badge = "\n".join(textwrap.wrap(label, width=75))
     _, _, _, bottom = draw.multiline_textbbox((30, 27), badge, font=badge_font, spacing=4)
@@ -811,8 +814,10 @@ def fit_narration_durations(scenes, pace=1.25):
 
 def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1.25,
            background_music=None, music_volume=0.14, source_volume=0.35):
+    scenes = [dict(row, narration=(row["narration"] or "").strip(),
+                   subtitle=(row["subtitle"] or "").strip()) for row in scenes]
     scenes = fit_narration_durations(scenes, pace)
-    issues = check_script(scenes)
+    issues = check_script(scenes, allow_blank=True)
     if issues:
         raise ValueError(" / ".join(issues))
     ordered = sorted(scenes, key=lambda scene: scene["order"])
@@ -823,7 +828,7 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
     if any(not 0 <= float(scene["start"]) <= 3600 for scene in ordered):
         raise ValueError("Clip in-points must be between 0 and 3600 seconds")
     voices = voices if voices is not None else {}
-    voice_provider, _ = ai_provider(voice=True)
+    voice_provider = ai_provider(voice=True)[0] if any(s["narration"] for s in scenes) else None
     with tempfile.TemporaryDirectory(prefix="capstone-") as temp:
         folder = Path(temp)
         files = []
@@ -832,14 +837,21 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
         for number, scene in enumerate(ordered):
             length = float(scene["seconds"])
             line = scene["narration"]
-            voice_key = f"{voice_provider}:{voice}:{line}"
-            if voice_key not in voices:
-                voices[voice_key] = speech(line, voice)
-            recorded = voices[voice_key]
-            with wave.open(io.BytesIO(recorded), "rb") as audio_reader:
-                duration = audio_reader.getnframes() / audio_reader.getframerate()
-            if duration / pace > length:
-                raise ValueError(f"Shot {scene['scene']} narration is {duration:.1f}s. Extend the shot or shorten the line.")
+            if line:
+                voice_key = f"{voice_provider}:{voice}:{line}"
+                if voice_key not in voices:
+                    voices[voice_key] = speech(line, voice)
+                recorded = voices[voice_key]
+                with wave.open(io.BytesIO(recorded), "rb") as audio_reader:
+                    duration = audio_reader.getnframes() / audio_reader.getframerate()
+                if duration / pace > length:
+                    raise ValueError(f"Shot {scene['scene']} narration is {duration:.1f}s. Extend the shot or shorten the line.")
+                (folder / f"voice{number}.wav").write_bytes(recorded)
+                voice_input = ["-i", f"voice{number}.wav"]
+                spoken_seconds = min(length, duration / pace)
+            else:
+                voice_input = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+                spoken_seconds = length
             source = assets[scene["asset"]]
             if scene["asset"] not in source_paths:
                 if isinstance(source, tuple) and len(source) == 3 and source[0] == "library":
@@ -855,7 +867,6 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
             illustrated = path.suffix == ".png"
             if scene["asset"] not in source_audio:
                 source_audio[scene["asset"]] = not illustrated and has_audio(path)
-            (folder / f"voice{number}.wav").write_bytes(recorded)
             credit = (credits or {}).get(scene["asset"], {}).get("credit", "")
             if illustrated:
                 with Image.open(path) as still:
@@ -865,21 +876,18 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
                 crop, content_width, content_height = content_crop(path, float(scene["start"]), folder)
             picture_height = min(720, int(1280 * content_height / content_width))
             picture_bottom = (720 + picture_height) // 2
-            # Render one caption image per sentence and switch them in the video.
-            # A single static image would make the whole narration appear at once.
-            # The TTS track can finish before the shot ends. Time subtitle
-            # switches to the actual spoken duration, not the full shot length.
-            spoken_seconds = min(length, duration / max(float(pace), 0.01))
-            sentences = (subtitle_sentences(scene["narration"], spoken_seconds)
-                         or [(0, spoken_seconds, scene["narration"])])
+            # Keep timed speech captions when enabled, or use standalone text on silent shots.
+            text = (line or scene["subtitle"]) if scene["subtitle"] else ""
+            sentences = subtitle_sentences(text, spoken_seconds) or [(0, length, "")]
             caption_paths = []
             for sentence_index, (_, _, sentence) in enumerate(sentences):
                 caption_path = folder / f"caption{number}_{sentence_index}.png"
                 caption(sentence, caption_path, credit, picture_bottom,
-                        scene.get("card_title") or scene.get("emphasis") or scene.get("subtitle") or "")
+                        (scene.get("card_title") or scene.get("emphasis") or scene["subtitle"])
+                        if line and text else "", narrated=bool(line))
                 caption_paths.append(caption_path)
             subtitle_file = folder / f"subtitle{number}.srt"
-            write_srt(scene["narration"], length, subtitle_file)
+            write_srt(text, length, subtitle_file)
             output = f"scene{number}.mp4"
             # Extend the last frame when the selected clip ends before the scene.
             filters = (f"[0:v]{crop}split=2[backsrc][frontsrc];"
@@ -904,7 +912,7 @@ def render(scenes, assets, voices=None, *, credits=None, voice="shimmer", pace=1
             input_options = ["-loop", "1", "-framerate", "30"] if illustrated else [
                 "-ss", str(float(scene["start"]))]
             ffmpeg([*input_options, "-i", path.name,
-                    "-i", f"voice{number}.wav",
+                    *voice_input,
                     *sum((["-loop", "1", "-i", caption_path.name] for caption_path in caption_paths), []),
                     "-filter_complex_threads", "1", "-filter_complex", filters, "-map", "[v]",
                     "-map", "[a]", "-t", str(length), "-c:v", "libx264",

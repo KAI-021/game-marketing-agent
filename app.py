@@ -1154,6 +1154,8 @@ if node == "review" or node == "video":
         fields = ("scene", "order", "asset", "start", "seconds", "narration", "subtitle")
         label = "Review edit" if state.get("rough") else "Rough-cut timeline"
         st.markdown(f"**{t(label)}**")
+        st.caption("旁白和字幕均可留空。清空旁白后，该镜头只保留原声和背景音乐，音量按下方设置。"
+                   if st.session_state.get('interface-language', 'zh') == 'zh' else "Narration and captions are optional. Blank narration keeps only clip audio and music at the selected volumes.")
         edited = st.data_editor([{k: row[k] for k in fields} for row in initial],
                                 disabled=["scene"], hide_index=True, num_rows="fixed",
                                 column_config={**labels_for("scene", "order", "start", "seconds", "narration", "subtitle"),
@@ -1161,6 +1163,9 @@ if node == "review" or node == "video":
                                     t("Media"), options=["", *credits], required=True)},
                                 key=f"edit-{game}-{state['revision']}-{bool(state.get('rough'))}-{sha(json.dumps([row['asset'] for row in initial]).encode())[:10]}")
         current = [{**ref, **row} for ref, row in zip(initial, edited)]
+        for row in current:
+            for field in ("narration", "subtitle"):
+                row[field] = (row[field] or "").strip()
         with media_controls:
             media_bin.panel(game, project_id, state, items, trash, current)
         held_tails = []
