@@ -47,3 +47,30 @@ media_bin.panel("genshin", "x"*32, state, active, trash, [])
             app.button[0].click().run()
             self.assertFalse(app.exception)
             self.assertEqual(app.session_state["test"]["removed_media"], [])
+    def test_video_page_with_two_uploads(self):
+        import asset_library
+        with tempfile.TemporaryDirectory() as root, patch.object(project_store.p, "DATA", Path(root)):
+            with patch.object(asset_library, "measure", return_value=12):
+                for title in ("Lake", "Bow"):
+                    asset_library.save_media("genshin", title.encode(), title, "Self-recorded", "Me", "Mine")
+            app = AppTest.from_file("app.py", default_timeout=20)
+            app.session_state["interface-language"] = "zh"
+            app.session_state["workflow_node"] = "video"
+            app.session_state["current_game"] = "Genshin Impact"
+            app.session_state["game-switch"] = "Genshin Impact"
+            row = dict(evidence_ids=[], structure_ids=[], purpose='Demo', scene=1, order=1, seconds=3, start=0, asset="", narration="Watch her step.",
+                       subtitle="The lake", visual="Show the path.")
+            app.session_state["genshin"] = dict(topic=dict(angle='lake', title="Lake", evidence=[]), revision=0,
+                draft=dict(title="Lake", breakdown=[], review_notes=[], warnings=[], scenes=[row]))
+            app.run()
+            self.assertFalse(app.exception)
+            selector = next(s for s in app.selectbox if s.label == "选择要删除的素材")
+            self.assertEqual(len(selector.options), 2)
+            selector.select(asset_library.records("genshin")[0][0]["digest"]).run()
+            next(c for c in app.checkbox if c.label.startswith("确认删除")).check().run()
+            next(b for b in app.button if b.label == "删除素材").click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(next(s for s in app.selectbox if s.label == "选择要删除的素材").options), 1)
+            next(b for b in app.button if b.label.startswith("恢复 ") and "12.0s" in b.label).click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(next(s for s in app.selectbox if s.label == "选择要删除的素材").options), 2)
