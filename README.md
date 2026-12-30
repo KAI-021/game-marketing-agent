@@ -1,4 +1,8 @@
-# 原神 × 第五人格 | AI 游戏海外营销 Agent
+# 海外营销Agent｜原神与第五人格
+
+[打开海外营销Agent](https://game-marketing-agent-navbrs4ynxmlzyrlufndxh.streamlit.app/)
+
+若应用处于休眠状态，请点击页面上的唤醒按钮。首次进入时，选择游戏并采集或导入讨论。
 
 两款游戏共用同一套热点监测流程。运营从候选里确认一个选题后，可以把它交给短视频流程，生成英文分镜、配音、字幕和粗剪，修改镜头后预览并导出。
 
@@ -33,16 +37,19 @@ SQLite 位于 `data/`，不随源代码提交。正式公网部署请为数据�
 ## A · 热点监测
 
 1. 切换游戏并采集，展开“采集状态与时间”查看 YouTube、Bluesky 和 Mastodon 各来源是否成功。
-2. Discussion window supports the last day, 7 days, month, 6 months, or year. The trend analyst uses up to 60 recently captured posts, and the UI shows the actual captured dates and sample size.
+2. 按最近一天、七天、一个月、半年或一年筛选讨论。系统最多分析最近采集的 60 条帖子，页面显示实际采集日期和样本量。
 3. 运行模型归并，或建立一条人工候选。应用校验逐字引文是否存在，运营还需核对引文是否支撑结论。样本或采集历史不足时，生命周期显示“证据不足”。
-4. 查看、修改切入角度并确认，或驳回候选。只有确认的选题会交给 B。
+4. 查看、修改切入角度并确认，或驳回候选。确认后的选题进入短视频制作流程。
 
-## Production workflow
+## B · 短视频制作
 
-1. Open Trend Analyst to confirm a source-backed topic.
-2. Hook Analyst accepts up to five reference clips per batch. Each clip can be up to 200 MB, with a 500 MB batch limit.
-3. Script Writer creates the English storyboard. Open Script Reviewer to inspect feedback and download the cleared filming brief.
-4. After review, upload reusable production clips in one or more batches. Each clip can be up to 200 MB, with a 500 MB batch limit. Add provenance per file.
-5. Run visual matching and render the narrated rough cut. Review and export the final file with the production record.
+1. 在“热点分析”中核对原始出处并确认选题。
+2. 在“钩子拆解”中上传参考视频，分析开场和节奏。每批最多 5 段，单文件不超过 200 MB，每批总计不超过 500 MB。
+3. 在“分镜编写”中生成英文脚本。修改时长并保存后，页面会显示修改前后的旁白与句数。核对后手动进入“脚本质检”。
+4. 质检通过后进入“视频生成”，按游戏分批上传实机录屏并注明来源。检查每个镜头匹配的素材、起点和时长。
+5. 背景音乐在“视频生成”中单独上传，文件上限 20 MB。留空时仅使用配音。请使用有权用于该项目的音乐。
+6. 预览配音、字幕和画面，确认后导出粗剪及制作记录。
 
-See [workflow scope](WORKFLOW-SCOPE.md) and [deployment](DEPLOYMENT.md).
+仓库只提供程序及配置说明。实机录屏与背景音乐由使用者提供。参考视频用于分析，制作素材用于剪辑，请分别上传。
+
+更多信息见[工作流范围](WORKFLOW-SCOPE.md)和[部署说明](DEPLOYMENT.md)。
