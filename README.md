@@ -2,9 +2,9 @@
 
 [打开海外营销Agent](https://game-marketing-agent-navbrs4ynxmlzyrlufndxh.streamlit.app/)
 
-**[直接下载 9 段实机录屏（约 621 MB）](https://github.com/KAI-021/game-marketing-agent/releases/download/demo-assets-v1/gameplay-clips.zip)　·　[打开 Releases 发布页](https://github.com/KAI-021/game-marketing-agent/releases/tag/demo-assets-v1)**
+**[直接下载 9 段实机录屏和 3 首背景音乐（约 630 MB）](https://github.com/KAI-021/game-marketing-agent/releases/download/demo-assets-v1/gameplay-clips.zip)　·　[打开 Releases 发布页](https://github.com/KAI-021/game-marketing-agent/releases/tag/demo-assets-v1)**
 
-在仓库首页右侧找到 **Releases**，点击 **海外营销Agent · 实机录屏素材**，展开 **Assets**，选择 **`gameplay-clips.zip`**。标为 **Source code** 的压缩包只含源码。仅查看在线应用无需下载素材。
+在仓库首页右侧找到 **Releases**，点击 **海外营销Agent · 实机录屏与背景音乐**，展开 **Assets**，选择 **`gameplay-clips.zip`**。标为 **Source code** 的压缩包只含源码。仅查看在线应用无需下载素材。
 
 若应用处于休眠状态，请点击页面上的唤醒按钮。首次进入时，选择游戏并采集或导入讨论。
 
@@ -12,7 +12,7 @@
 
 ## 复现视频生成
 
-素材包内含《原神》5 段、《第五人格》4 段录屏及操作说明。解压后按游戏选择素材，在“视频生成”环节分批上传实机录屏。每批不超过 500 MB，请勿直接上传 ZIP。背景音乐可留空或另选有权使用的音频。
+录屏与背景音乐按游戏放在同一文件夹内。《原神》含 5 段录屏、2 首背景音乐，《第五人格》含 4 段录屏、1 首背景音乐。解压后，在“视频生成”中分批上传 MOV 录屏，每批不超过 500 MB，再从同一文件夹选择一首 MP3 作为背景音乐。请勿直接上传 ZIP。
 
 ## 本地启动
 
@@ -54,9 +54,9 @@ SQLite 位于 `data/`，不随源代码提交。正式公网部署请为数据�
 2. 在“钩子拆解”中上传参考视频，分析开场和节奏。每批最多 5 段，单文件不超过 200 MB，每批总计不超过 500 MB。
 3. 在“分镜编写”中生成英文脚本。修改时长并保存后，页面会显示修改前后的旁白与句数。核对后手动进入“脚本质检”。
 4. 质检通过后进入“视频生成”，按游戏分批上传实机录屏并注明来源。检查每个镜头匹配的素材、起点和时长。
-5. 背景音乐在“视频生成”中单独上传，文件上限 20 MB。留空时仅使用配音。请使用有权用于该项目的音乐。
+5. 在“背景音乐”中上传同一游戏文件夹内的 MP3，文件上限为 20 MB。
 6. 预览配音、字幕和画面，确认后导出粗剪及制作记录。
 
-实机录屏通过发布页单独提供，背景音乐可自行选择。参考视频用于分析，制作素材用于剪辑，请分别上传。
+参考视频用于分析，制作素材用于剪辑，请分别上传。
 
 更多信息见[素材目录](ASSET-CATALOG.md)和[部署说明](DEPLOYMENT.md)。
