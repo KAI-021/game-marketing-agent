@@ -48,5 +48,5 @@
 
 - 《原神》Bluesky 样本 42 条集中在 19:00 至 22:33，可试做候选归并，不能把小时变化解释为热度。两次匿名抓取覆盖的时间较近，单页截断与召回率仍待验证。
 - 《第五人格》近 24 小时只有 11 条 Bluesky 样本，Mastodon 无该窗口记录。最晚一条 Mastodon 样本的发布时间是 12 月 12 日 03:15。适合验证切换游戏与证据链，生命周期应继续显示证据不足。
-- YouTube 两款游戏的匿名接口请求均返回 HTTP 403。待填写 API key 后执行只读连通性探针，数据未入库。用于产品的派生分析另按 [YouTube 开发者政策](https://developers.google.com/youtube/terms/developer-policies) 确认。
+- YouTube 两款游戏的匿名接口请求均返回 HTTP 403。待填写 接口密钥 后执行只读连通性探针，数据未入库。用于产品的派生分析另按 [YouTube 开发者政策](https://developers.google.com/youtube/terms/developer-policies) 确认。
 - 当前数据源范围为 YouTube 评论、Bluesky 和 Mastodon。YouTube 评论接口尚需项目审批；实际可用性以采集状态中的探测结果为准。

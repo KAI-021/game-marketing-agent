@@ -1,19 +1,23 @@
-# Identity V gameplay candidate
+# 《第五人格》主编追击机制选题草案
 
-**Status** Candidate awaiting topic approval and usable live-game footage.
+该选题仍待运营确认，并需补充可用于剪辑的正式服实录。
 
-**Player question** How does Chief Editor change a chase? This is a candidate angle from official skill information, not a validated community-wide question. Current automatically collected discussions do not establish lifecycle or community-wide sentiment.
+## 选题依据
 
-- [December 10 live-game patch notes](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html)
-- [Official skill showcase from the test period](https://www.bilibili.com/video/BV19G15z8EBY)
+拟回答的问题是“主编如何改变追击路线？”这一角度来自官方技能说明。已采集的讨论不足以证明它是玩家的普遍诉求，也不足以判断热度阶段和整体情绪。
 
-**Proposed angle** Show the same chase from the start of the Revision Area to the displacement. Follow the two characters and demonstrate the obstacle rebound. Use the live patch for gameplay claims. The test showcase and player discussion predate the live release, and the test-server description lists a different number of uses per area.
+- [12 月 10 日正式服更新公告](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html)
+- [官方测试期技能演示](https://www.bilibili.com/video/BV19G15z8EBY)
 
-| Time | Beat | Source footage needed |
-| --- | --- | --- |
-| 0–3 s | Open on the displacement and pose the question | Clear gameplay showing both characters moving |
-| 3–12 s | Show where Chief Editor sets up the Revision Area | Wide in-game view with zone boundaries |
-| 12–25 s | Replay the selected direction and obstacle rebound | A continuous chase or training clip with a clear obstruction |
-| 25–35 s | Recap how the zone changes the route | Repeat the relevant moment with arrows or captions |
+## 拍摄思路
 
-The storyboard is a proposed editorial angle. No playable source file or final cut has been verified for this candidate.
+沿同一场追击展示区域设置、双人位移和碰撞回弹的完整过程。测试演示及相关讨论早于正式上线，测试服说明中的区域可用次数也有差异。涉及玩法的陈述以正式服公告为准。
+
+| 时间 | 叙事重点 | 所需画面 |
+|---|---|---|
+| 0–3 秒 | 用位移画面引出问题 | 同时拍到两名角色移动 |
+| 3–12 秒 | 展示主编设置区域的位置 | 能看清边界的实机全景 |
+| 12–25 秒 | 回放方向选择与遇障回弹 | 障碍物清晰的连续追击或训练录像 |
+| 25–35 秒 | 总结区域如何改变路线 | 回放关键片段，叠加箭头或字幕 |
+
+本稿仅供选题评审，该候选的可播放素材及最终成片尚未核验。

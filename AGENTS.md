@@ -1,9 +1,9 @@
-# Game Marketing Agent
+# 海外营销Agent 开发约定
 
-- Keep code, comments, model prompts, and interface strings in English. Preserve original evidence and multilingual queries as data.
-- Deliver both A and B. Collect real discussion for both games and take at least one supported, approved topic through B. Label manual imports and historical snapshots.
-- Keep opinions separate from facts. Retain original links and verify exact quotes. Insufficient trend coverage must be visible.
-- Use cleared source media or original explanatory graphics. Credit official assets. Never synthesize game characters, gameplay, or official logos. Use AI disclosure where the publication platform requires it.
-- The operator approves the proposed topic and reviews the edit. The system handles reference breakdown, scripting, matching, narration, captions, and editing. A human may change the draft but is not required to record footage or manually cut a scene.
-- Load credentials from the local environment or the deployment secret store. Do not place keys in source, logs, published archives, or sample configuration.
-- Run an implementation pass followed by a separate verification pass. Record failures, what was actually tested, and which requirements remain open.
+- 面向使用者的说明文档统一使用中文。代码、注释、模型提示词和界面源字符串使用英文，中文界面通过翻译文件维护。保留原始证据和多语言查询文本。
+- 热点分析和短视频制作均需交付。两个游戏都应采集真实讨论。至少将一个有来源、经运营确认的选题推进到短视频制作，并标注人工导入和历史快照。
+- 区分观点与事实，保留原链接，核对逐字引文。样本不足时明确说明。
+- 仅使用获准素材或原创说明图，注明官方素材出处。禁止合成游戏角色、实机画面和官方标志。按要求标明人工智能配音。
+- 运营确认选题并审核剪辑。系统执行参考分析、分镜编写、素材匹配、配音、字幕和剪辑。允许人工改稿，无需强制人工配音或逐镜剪辑。
+- 从本地环境或部署平台密钥存储读取凭据。禁止将密钥写入源码、日志、公开压缩包或示例配置。
+- 实现与核验分开进行，记录失败项、实际检查范围和待完成事项。

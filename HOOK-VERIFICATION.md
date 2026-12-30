@@ -1,19 +1,19 @@
-# Verification record
+# 开场钩子阶段核验记录
 
-Commit `3a47894` implements topic-type hook selection and removes observation leads from recommendation slots.
+本记录对应历史提交 `3a47894`。当时的改动支持按选题类型选择开场，并将待观察线索移出推荐位。
 
-## Passed locally
+## 当次本地检查通过项
 
-- `python -m compileall -q .` and `git diff --check`.
-- Synthetic Genshin evidence: one valid, cited English pull hook survives the generator and reviewer checks; an unknown evidence ID is rejected.
-- Synthetic storyboard: the selected hook's text, voiceover and evidence ID survive into an exactly three-second first shot with no invented reference structure.
-- Synthetic 30-second MP4: four original graphics shots render through FFmpeg to a file with an MP4 header. This checks the render path only; it is not a finished campaign video.
-- A character discussion with a 7.3 mention in its source text maps to the 7.3 family even when its video title lacks that version number.
-- GitHub `KAI-021/game-marketing-agent` main points to `3a47894` after push.
+- 运行 `python -m compileall -q .` 和 `git diff --check`。
+- 使用模拟的《原神》证据，带有效引用的英文抽卡开场通过生成与审核，未知证据编号被拒绝。
+- 使用模拟分镜，首镜时长为 3 秒，保留所选开场的文字、旁白及证据编号，未虚构参考结构。
+- 使用四个原创图形镜头和静音音轨，通过 FFmpeg 导出 30 秒测试文件并检查 MP4 文件头。该项只验证渲染流程。
+- 若正文明确提到 7.3 版本，即使视频标题没有版本号，角色讨论也能归入对应版本。
+- 推送后核对了当时的主分支提交编号 `3a47894`。
 
-## Not verified
+## 当次尚未核验的事项
 
-- The local model API returned HTTP 401, so the real hook writer and its independent model reviewer were not exercised against the live dataset.
-- No cleared benchmark clips or account-level view baselines were available in the repository. The app has no pre-populated, video-analyzed benchmark library; the upload analysis remains optional and session-based.
-- No real source footage, approved storyboard, or completed production export was made in this pass. The MP4 smoke test used generated graphics and silent test audio.
-- The production app could not be opened for post-deployment verification because the browser origin approval gate explicitly declined access to the Streamlit app. Do not infer live recommendation counts, family occupancy, or hook outputs from this local verification.
+- 本地模型接口返回 HTTP 401，未使用真实数据联调开场生成与独立审核。
+- 当时仓库中没有获准的对标视频和账号播放量基线，参考分析仅针对当前会话中可选上传的视频。
+- 本轮未使用真实游戏素材，也未确认正式分镜或导出正式成片。
+- 当时浏览器未获准访问部署站点，未核对线上推荐数量、版本分组占位及开场内容。

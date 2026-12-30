@@ -1,13 +1,23 @@
-# Opening hook workflow
+# 短视频开场设计流程
 
-The same topic and hook rules serve Genshin Impact and Identity V. The operator approves a sourced topic, then chooses its primary discussion type: character pulls, version change, story or CG, event rewards, community debate, or other. The type is suggested from the topic and can be corrected manually.
+## 从选题到首镜
 
-For that type, `hook_patterns.py` immediately provides a source-linked editorial default. The operator can select it without waiting for a model call. Optional generation uses one shared model prompt to fill additional structures from cited posts. A deterministic pass requires English on-screen text (at most 10 words), English voiceover (at most 9 words for three seconds), a first-shot direction, and IDs of supplied posts. An independent model check rejects unsupported claims, fabricated footage, and openings the storyboard cannot answer. The operator selects one opening. The writer must carry its text, voiceover, and citations into the first, exactly three-second shot. Script review still checks the full claim and asset plan.
+《原神》和《第五人格》共用选题与开场规则。运营确认带出处的选题后，核对系统建议的讨论类型，可手动调整为角色抽取、版本变化、剧情或过场动画、活动奖励、社区争议或其他。
 
-These patterns are editorial hypotheses. [TikTok's general creative guidance](https://ads.tiktok.com/resources/help/article/creative-best-practices) recommends introducing the content proposition in three seconds and prioritizing a hook in six seconds; it does **not** establish what works best for either game. No pattern is labelled a proven winner without measured, comparable video performance.
+`hook_patterns.py` 按类型提供带出处的默认方案，运营可直接选用。若需要更多结构，系统基于已引用的帖子调用模型生成备选。
 
-An authorized full video can optionally be analyzed in Hook Analyst. The first three seconds are sampled at four frames per second; speech transcription examines up to six seconds; cuts and sparse frames survey up to 180 seconds for pacing and captions. Frame observations cite timestamps. Views and account-average views may be supplied, but are labelled unverified. A local clip or reference link is never claimed to be a proven hit without those independently checked metrics.
+1. 规则校验要求英文屏幕文案不超过 10 个词，3 秒英文旁白不超过 9 个词，并附首镜说明和已有帖子编号。
+2. 独立审核检查无依据的断言、虚构画面及后续分镜无法回答的问题。
+3. 运营选定开场后，编写模块将文案、旁白和引用带入 3 秒首镜。完整脚本仍须审核事实与素材计划。
 
-Trend Analyst displays eight ranked topic slots. Stronger evidence ranks first; weaker, source-backed leads fill the remaining slots and are marked for verification before production. A version family occupies one slot and can expose several editorial angles. The evidence labels remain visible when a lead is selected.
+这些结构属于编辑假设。[TikTok 创意指南](https://ads.tiktok.com/resources/help/article/creative-best-practices)建议在前 3 秒介绍核心内容、前 6 秒突出吸引点。要判断某种开场对两款游戏的实际效果，还需同口径的视频表现数据。
 
-The production step accepts approved source footage and original editorial graphics, generates AI narration and captions, checks visual matching, and allows a human to review and export a 30–60 second MP4 with a production record. Editorial-only exports are labelled as such in their source credits; they do not imply that game footage was available.
+## 参考视频分析
+
+用户可选择上传有权使用的完整视频。系统对前 3 秒每秒采样 4 帧，转写前 6 秒内的语音，并结合切点和稀疏采样分析最多 180 秒的节奏与字幕。画面观察附时间戳。录入的播放量和账号平均播放量在独立核对前均标为未核实。仅凭本地视频或链接不能判断作品是否为爆款。
+
+## 选题与制作
+
+热点分析页按证据强度排列 8 个选题位置。证据较弱但有出处的线索标为待核实，同一版本组只占一个位置，可展开多个角度。选择后保留证据标签。
+
+制作阶段使用已获准的素材和原创说明图，生成配音与字幕，检查画面匹配。经人工复核后导出 30 至 60 秒的 MP4 和制作记录。仅含说明图的预览需在来源信息中标注，不能当作游戏实录。

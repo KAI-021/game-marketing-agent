@@ -1,25 +1,23 @@
-# Identity V: Three Things to Know
+# 《第五人格》版本更新的三个看点
 
-**Topic approved by the user:** one English short about Point of Divergence, Roy Kafe, and the new limited-time mode. The names and dates below are verified against the publisher's December 10 update. The edit is written for a December 15 preview. The first story chapter and Roy are available. Crossroads of Redemption is scheduled for December 17.
+本稿为 12 月 15 日拟定的英文短片方案。选题包括《分歧点》、罗伊和限时模式，名称及日期按 12 月 10 日官方更新公告核对。按当时的时间线，剧情首章与罗伊已上线，限时模式计划于 12 月 17 日开放。
 
-## 42-second storyboard
+## 42 秒分镜
 
-| Time | English narration | On-screen text | Source footage to match |
-| --- | --- | --- | --- |
-| 00–03 | New story. New Survivor. New mode. | Three things to know | Three fast cuts from the story, Roy's skill, and the mode preview |
-| 03–09 | Point of Divergence starts with a bargain. Stay five days to get a manuscript back. | Point of Divergence · Chapter 1 | Official story PV or the in-game chapter screen and manuscript shot |
-| 09–14 | Chapter one is already live. The rest of the story comes later. | First chapter available | First chapter menu or spoiler-free opening |
-| 14–19 | Meet Roy Kafe, better known as Chief Editor, the new Survivor. | Roy Kafe · Chief Editor | Character selection screen or official reveal close-up |
-| 19–27 | Inside his Revision Zone, Roy can move himself and the Hunter in the same direction. Hit an obstacle, and they bounce back. | Directional Revision | One continuous live-game shot showing the zone, movement, and rebound |
-| 27–36 | On December seventeenth, Crossroads of Redemption opens for a limited time. Team up to face a stronger Herztier. | Crossroads of Redemption · Dec 17 | Official mode preview with the team and Herztier, labelled as a preview |
-| 36–42 | Start the story, try Roy, or bring a team on December seventeenth. Which will you pick? | Story · Survivor · Mode | Recap with the dates and the three previous shots |
+| 时间（秒） | 旁白 | 字幕 | 画面要求 |
+|---|---|---|---|
+| 00–03 | New story. New Survivor. New mode. | Three things to know | 快速切换剧情、罗伊技能和模式预告三个镜头 |
+| 03–09 | Point of Divergence starts with a bargain. Stay five days to get a manuscript back. | Point of Divergence · Chapter 1 | 官方剧情宣传片，或游戏内章节入口和手稿特写 |
+| 09–14 | Chapter one is already live. The rest of the story comes later. | First chapter available | 首章菜单或不含剧透的开场 |
+| 14–19 | Meet Roy Kafe, better known as Chief Editor, the new Survivor. | Roy Kafe · Chief Editor | 角色选择界面或官方揭晓特写 |
+| 19–27 | Inside his Revision Zone, Roy can move himself and the Hunter in the same direction. Hit an obstacle, and they bounce back. | Directional Revision | 连续展示区域、位移与回弹的正式服画面 |
+| 27–36 | On December seventeenth, Crossroads of Redemption opens for a limited time. Team up to face a stronger Herztier. | Crossroads of Redemption · Dec 17 | 展示队伍与对手的官方预告，标明预告性质 |
+| 36–42 | Start the story, try Roy, or bring a team on December seventeenth. Which will you pick? | Story · Survivor · Mode | 回放前三段镜头并标注日期 |
 
-## Sources and media status
+## 出处与素材状态
 
-| Segment | Evidence and visual reference | Media needed to export |
-| --- | --- | --- |
-| Story | [Official patch notes](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html) and [official story preview](https://www.bilibili.com/video/BV1j9kazyEYW/) | Available story footage or chapter-screen recording |
-| Roy Kafe | [Official live patch notes](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html) and [official test-server skill preview](https://www.bilibili.com/video/BV19G15z8EBY) | Live-game clip showing Directional Revision. Test footage is suitable for visual reference only. |
-| Mode | [Official patch notes](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html) and [official mode preview](https://x.com/GameIdentityV/status/2131615029191467394) | Preview source file, or gameplay recorded once the mode opens. Set the on-screen date wording based on the export date. |
+- 剧情依据[正式服公告](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html)和[官方剧情预告](https://www.bilibili.com/video/BV1j9kazyEYW/)，需补充可用的剧情实录或章节界面录屏。
+- 罗伊技能以[正式服公告](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html)为准。[测试服演示](https://www.bilibili.com/video/BV19G15z8EBY)仅供构图参考，剪辑须使用正式服技能实录。
+- 限时模式依据[官方公告](https://www.identityvgame.com/en/news/announcement/20261209/35288_1322574.html)和[模式预告](https://x.com/GameIdentityV/status/2131615029191467394)，需补充获准的预告源文件或开放后的游戏录屏。
 
-The three segments cover a single update. The script uses official sources for facts and does not turn individual reactions into popularity claims. Record the publisher, source URL, and original time range for each clip actually used. The draft keeps pre-release date language. Use “now live” only after checking the live mode. The playable game files and final MP4 are pending.
+三个片段均围绕同一次更新。个别玩家的反应不能证明整体热度。实际使用时须逐段记录发布方、链接及原片时间范围，导出前核对开放状态并调整时态。此历史草案记录的是当时尚待补充实机文件及导出成片的状态。

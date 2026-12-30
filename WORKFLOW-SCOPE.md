@@ -1,45 +1,45 @@
-# A+B delivery scope
+# 热点分析与短视频制作范围
 
-The approved production case is a 42-second English Identity V update covering the Point of Divergence story, Roy Kafe, and Crossroads of Redemption. Both Identity V and Genshin Impact stay in the trend monitor.
+本页记录 12 月 15 日的阶段方案。当时选定的《第五人格》42 秒版本预告涉及《分歧点》、罗伊与《救赎的歧路》。实际交付的两款游戏粗剪见提交文件夹。项目录屏可从[发布页](https://github.com/KAI-021/game-marketing-agent/releases/tag/demo-assets-v1)下载。
 
-## Workflow
+## 操作流程
 
-1. Collect real discussions and show their source, language, and collection time. Propose evidence-backed topics and ask the operator to approve one. Show insufficient evidence when lifecycle coverage is inadequate.
-2. The reference agent can analyze up to five clips per game session. It retains timestamped observations for hooks, pacing, and captions. Verify popularity separately before describing clips as high-performing references. If this optional stage has no input, the writer proposes an original hook.
-3. The writer plans the hook and each shot before production footage is supplied. It lists what to film, the intended effect, narration, captions, and evidence. A separate review call checks the script after duration, language, and citation checks. A blocker can trigger one rewrite. A cleared draft unlocks the downloadable recording brief and production upload form.
-4. After upload, the matching tool uses English terms and duration to shortlist source windows, then sends timestamped contact sheets to the model. It validates frame IDs and clip boundaries. Unmatched shots appear in the gap table. Sparse sampling can miss a short action, and the editor still checks the match.
-5. FFmpeg renders English narration and subtitles, with an AI narration label and source credit. A reviewer checks the current cut before export. Editorial cards can appear in a preview. The export requires actual footage in each shot.
+1. 采集真实讨论，展示来源、语言和采集时间。系统根据证据提出选题，运营确认后再进入制作。覆盖不足时明确标注。
+2. 参考分析模块记录开场、节奏和字幕的时间点，每款游戏每批最多分析五段参考视频。判断传播效果需另行核实播放数据。未提供参考片时，系统可提出原创开场。
+3. 上传制作素材前先生成分镜，逐镜列出拍摄内容、预期效果、旁白、字幕和依据。系统先检查时长、语言与引用，再独立审核脚本。发现阻断性问题时可改写一次。审核通过后可下载拍摄清单并上传素材。
+4. 按英文关键词和时长筛选候选片段，将带时间戳的帧拼图交给视觉模型。系统校验帧编号及片段范围，未匹配镜头列入缺口清单。短动作可能被稀疏采样遗漏，需人工复核。
+5. 使用 FFmpeg 合成英文旁白与字幕，标明人工智能配音及素材出处。预览可包含说明卡，正式导出前需逐镜补齐实机画面并由运营确认。
 
 ```mermaid
 flowchart TD
-    A[Trend analysis agent] --> H[Operator approves a topic]
-    R[Reference analysis agent] --> W[Writer agent]
+    A[热点分析] --> H[运营确认选题]
+    R[参考视频分析] --> W[分镜编写]
     H --> W
-    W --> Q[Rule checks and independent review agent]
-    Q -->|One revision if needed| W
-    Q -->|Cleared| B[Recording brief and source upload]
-    B --> M[Visual matching tool]
-    L[Reusable source library] --> M
-    M -->|Unmatched shot| G[Footage gap]
-    M -->|Matched timeline| F[Narration, subtitles and rough cut]
-    F --> T[Operator reviews and exports]
+    W --> Q[规则检查与独立审核]
+    Q -->|必要时改写一次| W
+    Q -->|通过| B[拍摄清单与素材上传]
+    B --> M[画面匹配]
+    L[可复用素材库] --> M
+    M -->|未匹配| G[列出素材缺口]
+    M -->|匹配完成| F[配音、字幕与粗剪]
+    F --> T[人工审核与导出]
 ```
 
-## Media intake and updates
+## 素材导入与更新
 
-- The Media library accepts reusable files with source, credit and usage basis. For a self-recorded file, select Self-recorded and provide the recorder credit. English titles and optional tags supply matching terms. Files and provenance persist in SQLite.
-- A separate reference form accepts a publisher link from an official website, Bilibili, X, YouTube, or another source. The source manifest can import approved direct video files. A playback page can be shown as a reference.
-- To refresh immediately, click Refresh configured media sources. For a scheduled collector, run one instance of `python asset_library.py all --interval 3600`. The whitelist discovery pass uses YouTube Data API metadata. Other platforms can use operator links and approved direct file entries in the source manifest. Update logs report source status and the number of new entries.
-- Each eligible video is indexed as overlapping time windows from the original. The visual check inspects at most eight shortlisted windows per run. Persistent frame-level tags, semantic embeddings, and asynchronous rendering are future improvements.
+- 上传素材时填写来源、署名和使用依据。自行录制的文件选用自录类别并注明录制者。英文标题和可选标签用于匹配。文件及出处信息通过本地存储和 SQLite 管理。
+- 可单独添加官网、哔哩哔哩、X 或 YouTube 等平台的参考链接。播放页仅供参考。已获准的视频直链可通过素材目录导入。
+- 手动刷新已配置来源，或运行单个定时采集进程 `python asset_library.py all --interval 3600`。允许的 YouTube 频道通过数据接口获取元数据，其他平台可手动添加链接和获准直链。日志记录来源状态及新增条数。
+- 系统将可用视频划分为时间上有重叠的片段，每轮最多核对八个候选片段。持久化帧标签、语义向量和异步渲染属于后续优化方向。
 
-## Verification and remaining work
+## 阶段核验与限制
 
-As of December 15, the real refresh indexed five Identity V references and one Genshin Impact reference, with zero reusable game files. YouTube discovery was tested with a simulated API response and reported missing credentials in the live workspace.
+12 月 15 日，素材库记录了五条《第五人格》和一条《原神》官方参考链接，当时还没有可复用游戏文件。频道发现功能使用模拟响应验证，实际环境缺少 YouTube 接口凭据。
 
-An isolated test generated an FFmpeg test clip to verify persistence, duplicate prevention, clip windows, duration-aware matching, invalid video rejection and the missing-footage display. This test clip is outside the project library.
+独立核验使用临时生成的视频，检查持久化、去重、片段划分、按时长匹配、无效视频拦截和缺失素材提示。该片未放入项目素材库。
 
-The multi-agent integration was verified through the Streamlit entry point with simulated model responses and a local FFmpeg video and audio fixture. Verification covered a blocked review, a successful rewrite, nonzero source in-points, rough-cut rendering, and the final approval gate. No live provider calls were used in this verification. The previous reference calibration and the recorded Tide narration remain available separately.
+通过 Streamlit 入口，以模拟模型响应及本地音视频样本检查审核拦截、改写、非零素材入点、粗剪渲染及导出前审批。当次未调用线上模型，另有参考校准片和 Tide 配音记录。
 
-The approved case has an English storyboard, Tide narration, and timed subtitles. The export with game visuals still needs reusable source files for its three segments. The earlier editorial preview is a separate pipeline example. The trend source scope is YouTube comments, Bluesky, and Mastodon. YouTube comments remain gated on project approval. Bilibili links in the media catalog are references only and are not discussion data sources.
+当时的 42 秒方案已具备英文分镜、配音及定时字幕，三个段落仍需补充实机素材。此前的说明卡预览用于验证制作流程。讨论来源包括 YouTube 评论、Bluesky 和 Mastodon。YouTube 评论采集须满足项目审批条件，素材库中的哔哩哔哩链接仅供看片参考。
 
-Use an independently reviewed event-pair sample to compare grouping with the existing rules baseline. Log active human time and compute time separately when reliable time comparisons are available.
+比较事件归并效果时，应选用经过独立复核的事件对样本，与规则基线进行对照。统计耗时时分别记录人工操作和程序计算时间。
