@@ -33,10 +33,9 @@ python -X utf8 pipeline.py all
 python -X utf8 pipeline.py all --interval 3600
 ```
 
-第二条命令在前台持续运行，按 Ctrl+C 停止。应用也可以手动采集。源角色和 Mastodon 实例条款记录在 `sources.json`。Bluesky 和 Mastodon 是补充数据源。Bluesky 凭据为空时使用匿名单页，设置账号和 应用专用密码 后每个查询最多抓三页。日志记录 429 及服务端提供的等待秒数。Mastodon 的 `instance` 表示实际查询实例。
+第二条命令在前台持续运行，按 Ctrl+C 停止。应用也可以手动采集。源角色和 Mastodon 实例条款记录在 `sources.json`。Bluesky 和 Mastodon 是补充数据源。Bluesky 凭据为空时使用匿名单页，设置账号和应用专用密码后每个查询最多抓三页。日志记录 429 及服务端提供的等待秒数。Mastodon 的 `instance` 表示实际查询实例。
 
 YouTube 是自动评论采集候选。配置 `YOUTUBE_API_KEY` 后，可执行 `python -X utf8 pipeline.py all --probe-youtube` 做只读连通性测试；探针不会保存评论。正式采集还需通过 YouTube 评论接口的项目审批，并设置 `YOUTUBE_COMMENTS_APPROVED=true`。Bluesky 与 Mastodon 也会自动采集，并在 `sources.json` 中配置来源角色及 Mastodon 实例。
-
 
 SQLite 位于 `data/`，不随源代码提交。正式公网部署请为数据库配置持久卷，并将采集进程与 Web 服务一起运行。会话中的剪辑草稿在下载前依赖当前浏览器会话。
 
@@ -60,4 +59,4 @@ SQLite 位于 `data/`，不随源代码提交。正式公网部署请为数据�
 
 实机录屏通过发布页单独提供，背景音乐可自行选择。参考视频用于分析，制作素材用于剪辑，请分别上传。
 
-更多信息见[工作流范围](WORKFLOW-SCOPE.md)和[部署说明](DEPLOYMENT.md)。
+更多信息见[素材目录](ASSET-CATALOG.md)和[部署说明](DEPLOYMENT.md)。

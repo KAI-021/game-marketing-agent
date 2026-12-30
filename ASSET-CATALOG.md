@@ -34,4 +34,4 @@
 
 在素材库中刷新已配置的来源，或手动上传获准文件。系统保存文件、来源和运行日志，先按英文关键词和时长筛选候选片段，再向配置的视觉模型提交候选帧拼图。导出记录包括出处、署名、使用条件、入点和画面匹配依据。
 
-定时更新可运行 `python asset_library.py all --interval 3600`。详见[工作流范围](WORKFLOW-SCOPE.md)。
+定时更新可运行 `python asset_library.py all --interval 3600`。详见[使用说明](README.md)。
