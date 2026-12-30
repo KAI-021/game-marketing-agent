@@ -647,5 +647,12 @@
   "Background music (optional)": "背景音乐（可选）",
   "Background music volume": "背景音乐音量（建议低于配音）",
   "Background music must be 20 MB or less.": "背景音乐文件不能超过 20 MB。",
-  "Use music you have permission to include. Leave this empty for voice only.": "请上传有使用权限的音乐；不上传则只保留配音。"
+  "Use music you have permission to include. Leave this empty for voice only.": "请上传有使用权限的音乐；不上传则只保留配音。",
+  "Storyboard saved. Check the changes below before opening script review.": "分镜已保存。请核对本次变化，确认后点击下方「查看脚本质检」。",
+  "Saved. No changes to shot length, narration, captions or visuals.": "已保存。时长、旁白、字幕和画面均未变化。",
+  "Shot {id} · {a:g}s → {b:g}s · Sentences: {n} → {m}": "第 {id} 镜 · {a:g} 秒 → {b:g} 秒 · {n} 句 → {m} 句",
+  "Before edit": "修改前",
+  "After edit": "修改后",
+  "Narration unchanged.": "旁白未变化。",
+  "Compare captions and visuals": "对比字幕和画面"
 }

@@ -873,6 +873,37 @@ if node == "writer":
             st.warning(t("This draft needs revision before filming or export."))
             for note in draft.get("review_notes") or draft.get("warnings", []):
                 st.caption(note)
+        last_edit = st.session_state.get(f"last-edit-{game}")
+        if (last_edit and last_edit[:2] == (project_id, state.get("revision"))
+                and last_edit[3] == draft["scenes"]):
+            previous = {shot["scene"]: shot for shot in last_edit[2]}
+            changes = [(previous[shot["scene"]], shot) for shot in draft["scenes"]
+                       if shot["scene"] in previous and any(
+                           previous[shot["scene"]].get(field) != shot.get(field)
+                           for field in ("seconds", "narration", "subtitle", "visual"))]
+            if changes:
+                st.success(t("Storyboard saved. Check the changes below before opening script review."))
+            else:
+                st.info(t("Saved. No changes to shot length, narration, captions or visuals."))
+            changes.sort(key=lambda pair: pair[0]["seconds"] == pair[1]["seconds"])
+            for old, new in changes:
+                before, after = [v.subtitle_sentences(shot["narration"], shot["seconds"])
+                                 for shot in (old, new)]
+                with st.container(border=True):
+                    st.markdown("**" + t("Shot {id} · {a:g}s → {b:g}s · Sentences: {n} → {m}",
+                                         id=new["scene"], a=float(old["seconds"]), b=float(new["seconds"]),
+                                         n=len(before), m=len(after)) + "**")
+                    for col, label, parts in zip(st.columns(2), ("Before edit", "After edit"), (before, after)):
+                        col.caption(t(label))
+                        for number, (_, _, line) in enumerate(parts, 1):
+                            col.text(f"{number}. {line}")
+                    if new["narration"] == old["narration"]:
+                        st.caption(t("Narration unchanged."))
+                    if any(old[k] != new[k] for k in ("subtitle", "visual")):
+                        with st.expander(t("Compare captions and visuals")):
+                            for col, shot in zip(st.columns(2), (old, new)):
+                                col.text(shot["subtitle"])
+                                col.text(shot["visual"])
         if state.get("ai_draft") and state["ai_draft"]["scenes"] != draft["scenes"]:
             with st.expander(t("Compare AI first draft")):
                 st.dataframe([{"Shot": scene["scene"], "Narration": scene["narration"],
@@ -969,17 +1000,11 @@ if node == "writer":
                     state["revision"] = state.get("revision", 0) + 1
                     for key in ("rough", "before", "preview", "visual_matches"):
                         state.pop(key, None)
-                    save_project(project_id, game, state, "review")
-                    if timed_promo:
-                        chinese = st.session_state.get("interface-language", "zh") == "zh"
-                        summary = []
-                        for shot in revised["scenes"]:
-                            n = len(v.subtitle_sentences(shot["narration"], shot["seconds"]))
-                            seconds = float(shot["seconds"])
-                            summary.append(f"第{shot['scene']}镜 {seconds:g}秒 {n}句" if chinese else
-                                           f"Shot {shot['scene']} ({seconds:g}s, {n} sentences)")
-                        st.session_state["timing_summary"] = " · ".join(summary)
-                    st.session_state["workflow_node"] = "review"
+                    save_project(project_id, game, state, "writer")
+                    st.session_state[f"last-edit-{game}"] = (
+                        project_id, state["revision"], copy.deepcopy(draft["scenes"]),
+                        copy.deepcopy(revised["scenes"]))
+                    st.session_state["workflow_node"] = "writer"
                     st.rerun()
                 except (ValueError, KeyError, TypeError, AttributeError, OSError, TimeoutExpired) as exc:
                     report_error(exc)
@@ -991,8 +1016,6 @@ if node == "writer":
                   on_click=lambda: st.session_state.update(workflow_node="review"))
 
 if node == "review" or node == "video":
-    if summary := st.session_state.pop("timing_summary", None):
-        st.success(summary)
     draft = state.get("draft")
     if not draft:
         st.info(t("Generate a storyboard in Script Writer first."))
