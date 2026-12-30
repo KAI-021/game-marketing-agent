@@ -6,6 +6,12 @@
 
 两款游戏共用同一套热点监测流程。运营从候选里确认一个选题后，可以把它交给短视频流程，生成英文分镜、配音、字幕和粗剪，修改镜头后预览并导出。
 
+## 复现视频生成
+
+[下载实机录屏素材包（约 621 MB）](https://github.com/KAI-021/game-marketing-agent/releases/download/demo-assets-v1/gameplay-clips.zip) · [备用下载页](https://github.com/KAI-021/game-marketing-agent/releases/tag/demo-assets-v1)
+
+素材包内含《原神》5 段、《第五人格》4 段录屏及操作说明。解压后按游戏选择素材，在“视频生成”环节分批上传实机录屏。每批不超过 500 MB，请勿直接上传 ZIP。背景音乐可留空或另选有权使用的音频。
+
 ## 本地启动
 
 在本目录打开 PowerShell：
